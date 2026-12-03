@@ -23,5 +23,8 @@
 	},
 	"allowScripts": {
 		"re2@1.27.1": true
+	},
+	"overrides": {
+		"tar": "^8.1.0"
 	}
 }
