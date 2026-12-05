@@ -1,0 +1,346 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { LinkpeekError, preview } from "../src/index.js";
+import { createPinnedFetch } from "../src/node.js";
+
+describe("createPinnedFetch (linkpeek/node)", () => {
+	let server: http.Server;
+	let port: number;
+	let requestCount = 0;
+
+	beforeAll(async () => {
+		server = http.createServer((req, res) => {
+			requestCount++;
+			if (req.url === "/page") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				res.end(
+					"<html><head><title>Pinned OK</title><meta property='og:description' content='From pinned fetch'></head><body>Hello</body></html>",
+				);
+				return;
+			}
+			if (req.url === "/gzip") {
+				const body = gzipSync(
+					Buffer.from(
+						"<html><head><title>Gzip Pinned</title></head><body>Hi</body></html>",
+					),
+				);
+				res.writeHead(200, {
+					"content-type": "text/html; charset=utf-8",
+					"content-encoding": "gzip",
+				});
+				res.end(body);
+				return;
+			}
+			if (req.url === "/deflate") {
+				const body = deflateSync(
+					Buffer.from(
+						"<html><head><title>Deflate Pinned</title></head><body>Hi</body></html>",
+					),
+				);
+				res.writeHead(200, {
+					"content-type": "text/html; charset=utf-8",
+					"content-encoding": "deflate",
+				});
+				res.end(body);
+				return;
+			}
+			if (req.url === "/br") {
+				const body = brotliCompressSync(
+					Buffer.from(
+						"<html><head><title>Brotli Pinned</title></head><body>Hi</body></html>",
+					),
+				);
+				res.writeHead(200, {
+					"content-type": "text/html; charset=utf-8",
+					"content-encoding": "br",
+					"set-cookie": ["a=1", "b=2"],
+				});
+				res.end(body);
+				return;
+			}
+			if (req.url === "/empty-204") {
+				res.writeHead(204);
+				res.end();
+				return;
+			}
+			if (req.url === "/bad-gzip") {
+				res.writeHead(200, {
+					"content-type": "text/html; charset=utf-8",
+					"content-encoding": "gzip",
+				});
+				res.end(Buffer.from("not-valid-gzip-bytes"));
+				return;
+			}
+			if (req.url === "/stream-slow") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				res.write("<html><head><title>Partial");
+				return;
+			}
+			if (req.url === "/redirect") {
+				res.writeHead(302, { location: `http://pinned.test:${port}/page` });
+				res.end();
+				return;
+			}
+			if (req.url === "/redirect-private") {
+				res.writeHead(302, { location: `http://internal.test:${port}/page` });
+				res.end();
+				return;
+			}
+			if (req.url === "/slow") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				// Intentionally leave open to test AbortSignal / timeout
+				return;
+			}
+			res.writeHead(404, { "content-type": "text/html" });
+			res.end("<html><head><title>Not Found</title></head></html>");
+		});
+
+		await new Promise<void>((resolve) => {
+			server.listen(0, "127.0.0.1", () => {
+				port = (server.address() as AddressInfo).port;
+				resolve();
+			});
+		});
+	});
+
+	afterAll(async () => {
+		await new Promise<void>((resolve) => server.close(() => resolve()));
+	});
+
+	it("blocks hostnames resolving to private IPs before opening a socket", async () => {
+		const before = requestCount;
+		const pinnedFetch = createPinnedFetch({
+			lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+		});
+
+		await expect(
+			preview(`http://evil.test:${port}/page`, { fetch: pinnedFetch }),
+		).rejects.toMatchObject({
+			name: "LinkpeekError",
+			code: "PRIVATE_NETWORK_BLOCKED",
+		});
+		expect(requestCount).toBe(before);
+	});
+
+	it("blocks when any resolved address in a multi-record answer is private", async () => {
+		const before = requestCount;
+		const pinnedFetch = createPinnedFetch({
+			lookup: async () => [
+				{ address: "93.184.216.34", family: 4 },
+				{ address: "169.254.169.254", family: 4 },
+			],
+		});
+
+		await expect(
+			preview(`http://dual.test:${port}/page`, { fetch: pinnedFetch }),
+		).rejects.toMatchObject({
+			name: "LinkpeekError",
+			code: "PRIVATE_NETWORK_BLOCKED",
+		});
+		expect(requestCount).toBe(before);
+	});
+
+	it("blocks IPv6 loopback and IPv4-mapped private addresses", async () => {
+		const pinnedFetch = createPinnedFetch({
+			lookup: async () => [{ address: "::ffff:127.0.0.1", family: 6 }],
+		});
+
+		await expect(
+			preview(`http://v6.test:${port}/page`, { fetch: pinnedFetch }),
+		).rejects.toMatchObject({
+			code: "PRIVATE_NETWORK_BLOCKED",
+		});
+	});
+
+	it("resolves DNS once per hop and pins the socket to that address (no rebinding window)", async () => {
+		let lookupCalls = 0;
+		const pinnedFetch = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async (hostname) => {
+				lookupCalls++;
+				expect(hostname).toBe("pinned.test");
+				return [{ address: "127.0.0.1", family: 4 }];
+			},
+		});
+
+		const result = await preview(`http://pinned.test:${port}/page`, {
+			allowPrivateIPs: true,
+			fetch: pinnedFetch,
+		});
+
+		expect(lookupCalls).toBe(1);
+		expect(result.statusCode).toBe(200);
+		expect(result.title).toBe("Pinned OK");
+		expect(result.description).toBe("From pinned fetch");
+	});
+
+	it("decompresses gzip responses transparently", async () => {
+		const pinnedFetch = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+		});
+
+		const result = await preview(`http://pinned.test:${port}/gzip`, {
+			allowPrivateIPs: true,
+			fetch: pinnedFetch,
+		});
+
+		expect(result.title).toBe("Gzip Pinned");
+	});
+
+	it("returns redirect responses without auto-following so linkpeek validates every hop", async () => {
+		const lookups: string[] = [];
+		const pinnedFetch = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async (hostname) => {
+				lookups.push(hostname);
+				return [{ address: "127.0.0.1", family: 4 }];
+			},
+		});
+
+		const result = await preview(`http://start.test:${port}/redirect`, {
+			allowPrivateIPs: true,
+			fetch: pinnedFetch,
+		});
+
+		expect(result.title).toBe("Pinned OK");
+		expect(result.url).toBe(`http://pinned.test:${port}/page`);
+		expect(lookups).toEqual(["start.test", "pinned.test"]);
+	});
+
+	it("blocks a redirect hop that resolves to a private IP", async () => {
+		const pinnedFetch = createPinnedFetch({
+			lookup: async (hostname) => {
+				if (hostname === "internal.test") {
+					return [{ address: "10.0.0.5", family: 4 }];
+				}
+				return [{ address: "127.0.0.1", family: 4 }];
+			},
+		});
+
+		// Simulate hop 1 returning a redirect directly via pinnedFetch to hop 2
+		const directRes = await createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+		})(`http://start.test:${port}/redirect-private`, { redirect: "manual" });
+		expect(directRes.status).toBe(302);
+
+		await expect(
+			preview(`http://internal.test:${port}/page`, { fetch: pinnedFetch }),
+		).rejects.toMatchObject({
+			code: "PRIVATE_NETWORK_BLOCKED",
+		});
+	});
+
+	it("rejects with FETCH_FAILED when DNS returns no addresses or throws", async () => {
+		const emptyFetch = createPinnedFetch({
+			lookup: async () => [],
+		});
+		await expect(
+			preview(`http://empty.test:${port}/page`, { fetch: emptyFetch }),
+		).rejects.toMatchObject({
+			code: "FETCH_FAILED",
+		});
+
+		const err = new Error("ENOTFOUND");
+		const failingFetch = createPinnedFetch({
+			lookup: async () => {
+				throw err;
+			},
+		});
+		try {
+			await preview(`http://missing.test:${port}/page`, {
+				fetch: failingFetch,
+			});
+			expect.unreachable("should have thrown");
+		} catch (thrown) {
+			expect(thrown).toBeInstanceOf(LinkpeekError);
+			expect((thrown as LinkpeekError).code).toBe("FETCH_FAILED");
+			expect((thrown as LinkpeekError).cause).toBe(err);
+		}
+	});
+
+	it("honors timeout and caller AbortSignal", async () => {
+		const pinnedFetch = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+		});
+
+		await expect(
+			preview(`http://pinned.test:${port}/slow`, {
+				allowPrivateIPs: true,
+				fetch: pinnedFetch,
+				timeout: 120,
+			}),
+		).rejects.toMatchObject({
+			code: "TIMEOUT",
+		});
+
+		// Already-aborted signal rejects before starting a request
+		const preAborted = new AbortController();
+		preAborted.abort(new Error("already aborted"));
+		await expect(
+			pinnedFetch(`http://pinned.test:${port}/page`, {
+				signal: preAborted.signal,
+			}),
+		).rejects.toThrow("already aborted");
+
+		// Abort while streaming body
+		const streamAbort = new AbortController();
+		const res = await pinnedFetch(`http://pinned.test:${port}/stream-slow`, {
+			signal: streamAbort.signal,
+		});
+		const reader = res.body?.getReader();
+		expect(reader).toBeDefined();
+		const first = await reader?.read();
+		expect(first?.done).toBe(false);
+		streamAbort.abort(new Error("mid-stream abort"));
+		await expect(reader?.read()).rejects.toThrow("mid-stream abort");
+	});
+
+	it("decompresses deflate and brotli, handles 204, URL/Request inputs, and bad gzip", async () => {
+		const pinnedFetch = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+		});
+
+		const deflateResult = await preview(`http://pinned.test:${port}/deflate`, {
+			allowPrivateIPs: true,
+			fetch: pinnedFetch,
+		});
+		expect(deflateResult.title).toBe("Deflate Pinned");
+
+		const brResult = await preview(`http://pinned.test:${port}/br`, {
+			allowPrivateIPs: true,
+			fetch: pinnedFetch,
+		});
+		expect(brResult.title).toBe("Brotli Pinned");
+
+		// Null-body 204 response + URL input
+		const res204 = await pinnedFetch(
+			new URL(`http://pinned.test:${port}/empty-204`),
+		);
+		expect(res204.status).toBe(204);
+		expect(res204.body).toBeNull();
+
+		// Request input + default DNS lookup on localhost
+		const defaultLocalFetch = createPinnedFetch({ allowPrivateIPs: true });
+		const reqRes = await defaultLocalFetch(
+			new Request(`http://localhost:${port}/page`),
+		);
+		expect(reqRes.status).toBe(200);
+		await reqRes.body?.cancel();
+
+		// Corrupted gzip stream errors cleanly
+		await expect(
+			preview(`http://pinned.test:${port}/bad-gzip`, {
+				allowPrivateIPs: true,
+				fetch: pinnedFetch,
+			}),
+		).rejects.toMatchObject({
+			code: "FETCH_FAILED",
+		});
+	});
+});

@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## 3.3.0 - 2026-12-05
+
+### Added
+- `linkpeek/node` subpath export with `createPinnedFetch()`: a zero-dependency Node.js `fetch` implementation built on `node:http`, `node:https`, `node:dns/promises` and `node:zlib` that resolves each hop once, rejects private/internal IPs before opening a socket, and pins the connection to the validated address — closing the DNS-rebinding window while preserving TLS SNI and the `Host` header.
+
 ## 3.2.1 - 2026-11-25
 
 ### Docs and packaging

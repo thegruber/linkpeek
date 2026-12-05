@@ -4,6 +4,19 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const esm = await import("../dist/index.js");
 const cjs = require("../dist/index.cjs");
+const nodeEsm = await import("../dist/node.js");
+const nodeCjs = require("../dist/node.cjs");
+
+for (const [format, nodeLib] of [
+	["ESM", nodeEsm],
+	["CommonJS", nodeCjs],
+]) {
+	assert.equal(
+		typeof nodeLib.createPinnedFetch,
+		"function",
+		`${format} createPinnedFetch export`,
+	);
+}
 
 for (const [format, library] of [
 	["ESM", esm],

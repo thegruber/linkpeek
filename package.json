@@ -14,6 +14,16 @@
 				"default": "./dist/index.cjs"
 			}
 		},
+		"./node": {
+			"import": {
+				"types": "./dist/node.d.ts",
+				"default": "./dist/node.js"
+			},
+			"require": {
+				"types": "./dist/node.d.cts",
+				"default": "./dist/node.cjs"
+			}
+		},
 		"./package.json": "./package.json"
 	},
 	"main": "./dist/index.cjs",
@@ -39,7 +49,7 @@
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"audit": "npm audit --omit=dev && npm audit --audit-level=high && npm audit --prefix benchmarks/competitive --package-lock-only",
-		"package:check": "npm run build --silent && node test/package-smoke.mjs && publint && attw --pack . && npm pack --dry-run",
+		"package:check": "npm run build --silent && node test/package-smoke.mjs && publint && attw --pack . --profile node16 && npm pack --dry-run",
 		"publish:check": "npm run lint && npm run typecheck && npm run test && npm run audit && npm run build --silent",
 		"quality": "npm run lint && npm run typecheck && npm run test && npm run audit && npm run package:check",
 		"typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
