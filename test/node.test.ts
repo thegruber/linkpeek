@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { gzipSync } from "node:zlib";
+import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LinkpeekError, preview } from "../src/index.js";
 import { createPinnedFetch } from "../src/node.js";
@@ -31,6 +31,51 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 					"content-encoding": "gzip",
 				});
 				res.end(body);
+				return;
+			}
+			if (req.url === "/deflate") {
+				const body = deflateSync(
+					Buffer.from(
+						"<html><head><title>Deflate Pinned</title></head><body>Hi</body></html>",
+					),
+				);
+				res.writeHead(200, {
+					"content-type": "text/html; charset=utf-8",
+					"content-encoding": "deflate",
+				});
+				res.end(body);
+				return;
+			}
+			if (req.url === "/br") {
+				const body = brotliCompressSync(
+					Buffer.from(
+						"<html><head><title>Brotli Pinned</title></head><body>Hi</body></html>",
+					),
+				);
+				res.writeHead(200, {
+					"content-type": "text/html; charset=utf-8",
+					"content-encoding": "br",
+					"set-cookie": ["a=1", "b=2"],
+				});
+				res.end(body);
+				return;
+			}
+			if (req.url === "/empty-204") {
+				res.writeHead(204);
+				res.end();
+				return;
+			}
+			if (req.url === "/bad-gzip") {
+				res.writeHead(200, {
+					"content-type": "text/html; charset=utf-8",
+					"content-encoding": "gzip",
+				});
+				res.end(Buffer.from("not-valid-gzip-bytes"));
+				return;
+			}
+			if (req.url === "/stream-slow") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				res.write("<html><head><title>Partial");
 				return;
 			}
 			if (req.url === "/redirect") {
@@ -231,6 +276,71 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 			}),
 		).rejects.toMatchObject({
 			code: "TIMEOUT",
+		});
+
+		// Already-aborted signal rejects before starting a request
+		const preAborted = new AbortController();
+		preAborted.abort(new Error("already aborted"));
+		await expect(
+			pinnedFetch(`http://pinned.test:${port}/page`, {
+				signal: preAborted.signal,
+			}),
+		).rejects.toThrow("already aborted");
+
+		// Abort while streaming body
+		const streamAbort = new AbortController();
+		const res = await pinnedFetch(`http://pinned.test:${port}/stream-slow`, {
+			signal: streamAbort.signal,
+		});
+		const reader = res.body?.getReader();
+		expect(reader).toBeDefined();
+		const first = await reader?.read();
+		expect(first?.done).toBe(false);
+		streamAbort.abort(new Error("mid-stream abort"));
+		await expect(reader?.read()).rejects.toThrow("mid-stream abort");
+	});
+
+	it("decompresses deflate and brotli, handles 204, URL/Request inputs, and bad gzip", async () => {
+		const pinnedFetch = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+		});
+
+		const deflateResult = await preview(`http://pinned.test:${port}/deflate`, {
+			allowPrivateIPs: true,
+			fetch: pinnedFetch,
+		});
+		expect(deflateResult.title).toBe("Deflate Pinned");
+
+		const brResult = await preview(`http://pinned.test:${port}/br`, {
+			allowPrivateIPs: true,
+			fetch: pinnedFetch,
+		});
+		expect(brResult.title).toBe("Brotli Pinned");
+
+		// Null-body 204 response + URL input
+		const res204 = await pinnedFetch(
+			new URL(`http://pinned.test:${port}/empty-204`),
+		);
+		expect(res204.status).toBe(204);
+		expect(res204.body).toBeNull();
+
+		// Request input + default DNS lookup on localhost
+		const defaultLocalFetch = createPinnedFetch({ allowPrivateIPs: true });
+		const reqRes = await defaultLocalFetch(
+			new Request(`http://localhost:${port}/page`),
+		);
+		expect(reqRes.status).toBe(200);
+		await reqRes.body?.cancel();
+
+		// Corrupted gzip stream errors cleanly
+		await expect(
+			preview(`http://pinned.test:${port}/bad-gzip`, {
+				allowPrivateIPs: true,
+				fetch: pinnedFetch,
+			}),
+		).rejects.toMatchObject({
+			code: "FETCH_FAILED",
 		});
 	});
 });
