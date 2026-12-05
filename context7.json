@@ -31,7 +31,7 @@
 		"On Deno, install from JSR with deno add jsr:@thegruber/linkpeek; on Node.js (22.12+) and Bun, install linkpeek from npm.",
 		"Call preview() only on a server or edge runtime; never fetch arbitrary preview URLs from the browser.",
 		"Keep allowPrivateIPs disabled for user-supplied URLs; it exists only for trusted internal targets and local tests.",
-		"On Node.js, pass resolveHost (a node:dns/promises lookup) to check DNS answers on every redirect hop; it does not pin the connection, so keep egress controls.",
+		"On Node.js, pass fetch: createPinnedFetch() from linkpeek/node to pin each hop's socket to its validated DNS answer (closes DNS rebinding with no extra dependencies); keep network egress controls too.",
 		"Check result.statusCode before caching: HTTP 4xx/5xx pages resolve with metadata instead of throwing.",
 		"Catch LinkpeekError and branch on error.code (INVALID_URL, PRIVATE_NETWORK_BLOCKED, TIMEOUT, FETCH_FAILED, ...) rather than matching messages.",
 		"Use parseHTML(html, baseUrl) when the HTML is already available; it is synchronous and makes no network requests.",

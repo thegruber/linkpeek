@@ -1,0 +1,393 @@
+import type { LookupAddress } from "node:dns";
+import { lookup as dnsLookup } from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
+import type { Readable } from "node:stream";
+import zlib from "node:zlib";
+import { LinkpeekError } from "./errors.js";
+import { isPrivateHost, validateUrl } from "./fetch.js";
+
+/** A single IP address returned by a DNS lookup. */
+export interface PinnedLookupResult {
+	/** Resolved IPv4 or IPv6 address. */
+	address: string;
+	/** IP address family (`4` or `6`). */
+	family: 4 | 6;
+}
+
+/** Options for `createPinnedFetch()`. */
+export interface PinnedFetchOptions {
+	/**
+	 * Allow connecting to private/internal IP addresses (default: `false`).
+	 * Leave `false` for user-supplied URLs.
+	 */
+	allowPrivateIPs?: boolean;
+	/**
+	 * Custom DNS resolver (defaults to `node:dns/promises` `lookup(host, { all: true })`).
+	 * Useful for deterministic testing or custom DNS servers.
+	 */
+	lookup?: (hostname: string) => Promise<PinnedLookupResult[]>;
+}
+
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Create a Node.js `fetch` implementation that pins each connection to its
+ * validated DNS answer, closing the DNS-rebinding window between lookup and
+ * socket connect.
+ *
+ * Pass the returned function as `options.fetch` to `preview()`. Uses only
+ * built-in Node.js modules (`node:http`, `node:https`, `node:dns/promises`,
+ * `node:zlib`) with no extra dependencies.
+ *
+ * @example
+ * ```ts
+ * import { preview } from "linkpeek";
+ * import { createPinnedFetch } from "linkpeek/node";
+ *
+ * const card = await preview(url, { fetch: createPinnedFetch() });
+ * ```
+ */
+export function createPinnedFetch(
+	options: PinnedFetchOptions = {},
+): typeof globalThis.fetch {
+	const allowPrivateIPs = options.allowPrivateIPs === true;
+	const resolve = options.lookup ?? defaultLookup;
+
+	return async function pinnedFetch(
+		input: RequestInfo | URL,
+		init?: RequestInit,
+	): Promise<Response> {
+		const signal = init?.signal ?? undefined;
+		if (signal?.aborted) {
+			throw signal.reason ?? new DOMException("Aborted", "AbortError");
+		}
+
+		const urlString =
+			typeof input === "string"
+				? input
+				: input instanceof URL
+					? input.href
+					: input.url;
+
+		validateUrl(urlString, allowPrivateIPs);
+		const url = new URL(urlString);
+		const method = (init?.method ?? "GET").toUpperCase();
+		const headers = normalizeHeaders(init?.headers);
+		if (!("accept-encoding" in headers)) {
+			headers["accept-encoding"] = "gzip, deflate, br";
+		}
+
+		const isHttps = url.protocol === "https:";
+		const transport = isHttps ? https : http;
+
+		return await new Promise<Response>((resolveResponse, rejectResponse) => {
+			let settled = false;
+			let req: http.ClientRequest | null = null;
+
+			const cleanupAbort = () => {
+				signal?.removeEventListener("abort", onAbort);
+			};
+
+			const fail = (error: unknown) => {
+				if (settled) return;
+				settled = true;
+				cleanupAbort();
+				req?.destroy();
+				rejectResponse(error);
+			};
+
+			const onAbort = () => {
+				fail(signal?.reason ?? new DOMException("Aborted", "AbortError"));
+			};
+
+			if (signal) {
+				signal.addEventListener("abort", onAbort, { once: true });
+			}
+
+			const customLookup: http.RequestOptions["lookup"] = (
+				hostname,
+				lookupOpts,
+				cb,
+			) => {
+				resolve(hostname).then(
+					(addresses) => {
+						if (signal?.aborted) {
+							cb(
+								asError(
+									signal.reason ?? new DOMException("Aborted", "AbortError"),
+								),
+								"",
+								4,
+							);
+							return;
+						}
+						if (!Array.isArray(addresses) || addresses.length === 0) {
+							cb(
+								new LinkpeekError(
+									"FETCH_FAILED",
+									`Could not resolve ${hostname}`,
+								),
+								"",
+								4,
+							);
+							return;
+						}
+						if (
+							!allowPrivateIPs &&
+							addresses.some((entry) => isPrivateHost(entry.address))
+						) {
+							cb(
+								new LinkpeekError(
+									"PRIVATE_NETWORK_BLOCKED",
+									"URLs pointing to private/internal networks are not allowed",
+								),
+								"",
+								4,
+							);
+							return;
+						}
+						if (typeof lookupOpts === "object" && lookupOpts?.all) {
+							const list: LookupAddress[] = addresses.map((a) => ({
+								address: a.address,
+								family: a.family,
+							}));
+							(
+								cb as (
+									err: NodeJS.ErrnoException | null,
+									addresses: LookupAddress[],
+								) => void
+							)(null, list);
+							return;
+						}
+						cb(null, addresses[0].address, addresses[0].family);
+					},
+					(err) => {
+						if (err instanceof LinkpeekError) {
+							cb(err as NodeJS.ErrnoException, "", 4);
+							return;
+						}
+						cb(
+							new LinkpeekError(
+								"FETCH_FAILED",
+								`Could not resolve ${hostname}`,
+								{ cause: err },
+							) as NodeJS.ErrnoException,
+							"",
+							4,
+						);
+					},
+				);
+			};
+
+			req = transport.request(
+				url,
+				{
+					method,
+					headers,
+					agent: false,
+					lookup: customLookup,
+				},
+				(res) => {
+					if (settled) {
+						res.destroy();
+						return;
+					}
+					settled = true;
+					cleanupAbort();
+
+					const status = res.statusCode ?? 200;
+					const responseHeaders = toWebHeaders(res.headers);
+
+					if (
+						NULL_BODY_STATUSES.has(status) ||
+						REDIRECT_STATUSES.has(status) ||
+						method === "HEAD"
+					) {
+						res.resume();
+						res.destroy();
+						const response = new Response(null, {
+							status,
+							statusText: res.statusMessage ?? "",
+							headers: responseHeaders,
+						});
+						defineResponseUrl(response, url.href);
+						resolveResponse(response);
+						return;
+					}
+
+					const stream = createDecodedStream(res, responseHeaders);
+					const webBody = readableToWebStream(stream, res, req, signal);
+					const response = new Response(webBody, {
+						status,
+						statusText: res.statusMessage ?? "",
+						headers: responseHeaders,
+					});
+					defineResponseUrl(response, url.href);
+					resolveResponse(response);
+				},
+			);
+
+			req.on("error", (err) => {
+				fail(err);
+			});
+
+			req.end();
+		});
+	};
+}
+
+async function defaultLookup(hostname: string): Promise<PinnedLookupResult[]> {
+	const results = await dnsLookup(hostname, { all: true });
+	return results.map((entry) => ({
+		address: entry.address,
+		family: entry.family === 6 ? 6 : 4,
+	}));
+}
+
+function normalizeHeaders(
+	headersInit: HeadersInit | undefined,
+): Record<string, string> {
+	const out: Record<string, string> = {};
+	if (!headersInit) return out;
+	const h = new Headers(headersInit);
+	h.forEach((value, key) => {
+		out[key.toLowerCase()] = value;
+	});
+	return out;
+}
+
+function toWebHeaders(raw: http.IncomingHttpHeaders): Headers {
+	const headers = new Headers();
+	for (const [key, value] of Object.entries(raw)) {
+		if (value === undefined) continue;
+		if (Array.isArray(value)) {
+			for (const item of value) headers.append(key, item);
+		} else {
+			headers.set(key, value);
+		}
+	}
+	return headers;
+}
+
+function createDecodedStream(
+	res: http.IncomingMessage,
+	headers: Headers,
+): Readable {
+	const encoding = (headers.get("content-encoding") ?? "")
+		.toLowerCase()
+		.split(",", 1)[0]
+		.trim();
+	if (encoding === "gzip" || encoding === "x-gzip") {
+		headers.delete("content-encoding");
+		headers.delete("content-length");
+		const gunzip = zlib.createGunzip();
+		res.on("error", (err) => gunzip.destroy(err));
+		res.pipe(gunzip);
+		return gunzip;
+	}
+	if (encoding === "deflate") {
+		headers.delete("content-encoding");
+		headers.delete("content-length");
+		const inflate = zlib.createInflate();
+		res.on("error", (err) => inflate.destroy(err));
+		res.pipe(inflate);
+		return inflate;
+	}
+	if (encoding === "br") {
+		headers.delete("content-encoding");
+		headers.delete("content-length");
+		const brotli = zlib.createBrotliDecompress();
+		res.on("error", (err) => brotli.destroy(err));
+		res.pipe(brotli);
+		return brotli;
+	}
+	return res;
+}
+
+function readableToWebStream(
+	stream: Readable,
+	res: http.IncomingMessage,
+	req: http.ClientRequest | null,
+	signal: AbortSignal | undefined,
+): ReadableStream<Uint8Array> {
+	let done = false;
+
+	const teardown = () => {
+		if (done) return;
+		done = true;
+		signal?.removeEventListener("abort", onAbort);
+		if (stream !== res) stream.destroy();
+		res.destroy();
+		req?.destroy();
+	};
+
+	let onAbort = () => {};
+
+	return new ReadableStream<Uint8Array>({
+		start(controller) {
+			onAbort = () => {
+				if (done) return;
+				const reason =
+					signal?.reason ?? new DOMException("Aborted", "AbortError");
+				teardown();
+				try {
+					controller.error(reason);
+				} catch {
+					// Controller already closed/errored.
+				}
+			};
+
+			if (signal?.aborted) {
+				onAbort();
+				return;
+			}
+			signal?.addEventListener("abort", onAbort, { once: true });
+
+			stream.on("data", (chunk: Buffer | string) => {
+				if (done) return;
+				const bytes =
+					typeof chunk === "string"
+						? new TextEncoder().encode(chunk)
+						: new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+				controller.enqueue(bytes);
+			});
+
+			stream.on("end", () => {
+				if (done) return;
+				done = true;
+				signal?.removeEventListener("abort", onAbort);
+				controller.close();
+			});
+
+			stream.on("error", (err) => {
+				if (done) return;
+				teardown();
+				try {
+					controller.error(err);
+				} catch {
+					// Controller already closed/errored.
+				}
+			});
+		},
+		cancel() {
+			teardown();
+		},
+	});
+}
+
+function defineResponseUrl(response: Response, url: string): void {
+	try {
+		Object.defineProperty(response, "url", {
+			value: url,
+			configurable: true,
+		});
+	} catch {
+		// Ignore if non-configurable in a future runtime.
+	}
+}
+
+function asError(value: unknown): NodeJS.ErrnoException {
+	return value instanceof Error ? value : new Error(String(value));
+}

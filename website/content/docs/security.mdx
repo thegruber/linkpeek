@@ -31,9 +31,16 @@ Never attach user cookies, authorization headers, cloud tokens or internal servi
 
 ## DNS resolution and rebinding [#dns]
 
-The runtime resolves hostnames, not linkpeek, and linkpeek does not pin addresses. How well DNS rebinding is covered depends on the runtime and the network path.
+The core `linkpeek` entry point uses platform `fetch`, which resolves hostnames itself and does not pin addresses. On Node.js, import `createPinnedFetch` from `linkpeek/node` to close the DNS-rebinding window with no extra dependencies: it resolves each hop once via `node:dns/promises`, blocks any private answer before opening a socket, and connects directly to the validated IP while preserving TLS SNI and the `Host` header.
 
-`resolveHost` adds an opt-in DNS check without a dependency. linkpeek calls it with the hostname of the first request and of every redirect hop, skipping IP literals. If any returned address is private, the hop throws `PRIVATE_NETWORK_BLOCKED`; resolver errors and empty answers throw `FETCH_FAILED`. Edge runtimes without a DNS API can omit it.
+```ts
+import { preview } from "linkpeek";
+import { createPinnedFetch } from "linkpeek/node";
+
+const card = await preview(url, { fetch: createPinnedFetch() });
+```
+
+If you bring your own `fetch` implementation, `resolveHost` adds an opt-in DNS check without a dependency. linkpeek calls it with the hostname of the first request and of every redirect hop, skipping IP literals. If any returned address is private, the hop throws `PRIVATE_NETWORK_BLOCKED`; resolver errors and empty answers throw `FETCH_FAILED`. Edge runtimes without a DNS API can omit it.
 
 ```ts
 import { lookup } from "node:dns/promises";

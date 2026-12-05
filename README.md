@@ -140,7 +140,16 @@ A preview endpoint fetches whatever URL a user sends it. Without checks, someone
 - internal names like `localhost`, `*.internal` and `*.local`;
 - URLs with credentials in them, and credential headers you might pass by mistake.
 
-It does not pin DNS. A public hostname can still resolve to a private address when `fetch` connects. On Node.js, add `resolveHost` to check each hop's DNS answers too:
+On Node.js, use `createPinnedFetch()` from `linkpeek/node` to pin every hop's socket to its validated DNS answer (closing the DNS-rebinding window, with no extra dependencies):
+
+```typescript
+import { preview } from "linkpeek";
+import { createPinnedFetch } from "linkpeek/node";
+
+await preview(url, { fetch: createPinnedFetch() });
+```
+
+If you need a custom `fetch` or are on a runtime without `node:http`, you can also pass `resolveHost` to check each hop's DNS answers (narrowing rebinding, though `fetch` still resolves the name again):
 
 ```typescript
 import { lookup } from "node:dns/promises";
@@ -151,7 +160,7 @@ await preview(url, {
 });
 ```
 
-That narrows DNS rebinding but doesn't close it, because `fetch` resolves the name again. If you preview URLs from untrusted users, also block outbound traffic to internal networks at the network level. The [security page](https://linkpeek.js.org/security/) covers the details and a production checklist. Treat everything a page returns as untrusted text.
+If you preview URLs from untrusted users, also block outbound traffic to internal networks at the network level. The [security page](https://linkpeek.js.org/security/) covers the details and a production checklist. Treat everything a page returns as untrusted text.
 
 ## API
 
