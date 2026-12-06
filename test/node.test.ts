@@ -3,7 +3,12 @@ import type { AddressInfo } from "node:net";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LinkpeekError, preview } from "../src/index.js";
-import { createPinnedFetch, preview as nodePreview } from "../src/node.js";
+import {
+	createPinnedFetch,
+	checkLinks as nodeCheckLinks,
+	checkLinksStream as nodeCheckLinksStream,
+	preview as nodePreview,
+} from "../src/node.js";
 
 describe("createPinnedFetch (linkpeek/node)", () => {
 	let server: http.Server;
@@ -439,5 +444,30 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 		});
 		expect(largeResult.title).toBe("Large Head");
 		expect(largeResult.truncated).toBe(false);
+	});
+
+	it("exports DNS-pinned checkLinks() and checkLinksStream() from linkpeek/node", async () => {
+		// Blocks private IPs by default through the DNS-pinned preview()
+		const blocked = await nodeCheckLinks(`See http://localhost:${port}/page`);
+		expect(blocked.links[0].status).toBe("blocked");
+		expect(blocked.links[0].errorCode).toBe("PRIVATE_NETWORK_BLOCKED");
+
+		// Works against local server when allowPrivateIPs is explicitly opted in
+		const ok = await nodeCheckLinks(`See http://localhost:${port}/page`, {
+			allowPrivateIPs: true,
+		});
+		expect(ok.links[0].status).toBe("reachable");
+		expect(ok.links[0].preview?.title).toBe("Pinned OK");
+
+		async function* chunks() {
+			yield `Visit http://localhost:${port}/page now.`;
+		}
+		const handle = nodeCheckLinksStream(chunks(), { allowPrivateIPs: true });
+		for await (const _chunk of handle.stream) {
+			// consume
+		}
+		const streamed = await handle.result;
+		expect(streamed.links[0].status).toBe("reachable");
+		expect(streamed.links[0].preview?.title).toBe("Pinned OK");
 	});
 });

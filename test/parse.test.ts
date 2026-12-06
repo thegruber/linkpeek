@@ -792,6 +792,49 @@ describe("oEmbed discovery", () => {
 	});
 });
 
+describe("markdown alternate discovery", () => {
+	it("extracts text/markdown alternate URL from link tag", () => {
+		const html = `<html><head>
+			<link rel="alternate" type="text/markdown" href="/docs/api.md">
+		</head></html>`;
+		const result = parseHTML(html, BASE);
+		expect(result.markdownUrl).toBe("https://example.com/docs/api.md");
+	});
+
+	it("accepts text/markdown with charset and text/x-markdown", () => {
+		const withCharset = `<html><head>
+			<link rel="alternate" type="text/markdown; charset=utf-8" href="guide.md">
+		</head></html>`;
+		expect(
+			parseHTML(withCharset, "https://example.com/docs/").markdownUrl,
+		).toBe("https://example.com/docs/guide.md");
+
+		const xMarkdown = `<html><head>
+			<link rel="alternate" type="text/x-markdown" href="https://cdn.example.com/page.md">
+		</head></html>`;
+		expect(parseHTML(xMarkdown, BASE).markdownUrl).toBe(
+			"https://cdn.example.com/page.md",
+		);
+	});
+
+	it("keeps the first markdown alternate and ignores non-http(s) schemes", () => {
+		const html = `<html><head>
+			<link rel="alternate" type="text/markdown" href="javascript:alert(1)">
+			<link rel="alternate" type="text/markdown" href="/first.md">
+			<link rel="alternate" type="text/markdown" href="/second.md">
+		</head></html>`;
+		const result = parseHTML(html, BASE);
+		expect(result.markdownUrl).toBe("https://example.com/first.md");
+	});
+
+	it("returns null when no markdown alternate exists", () => {
+		const html = `<html><head>
+			<link rel="alternate" type="application/rss+xml" href="/feed.xml">
+		</head></html>`;
+		expect(parseHTML(html, BASE).markdownUrl).toBeNull();
+	});
+});
+
 describe("link rel token parsing", () => {
 	it("handles multi-token rel values for canonical, icon, and oEmbed", () => {
 		const html = `<html><head>

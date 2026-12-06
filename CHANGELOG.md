@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here.
 
+## 3.4.0 - 2026-12-06
+
+### Added
+- `linkpeek/links` subpath export (`extractLinks`, `checkLinks`, `checkLinksStream`, `rewriteLinks`, `sanitizeForAgent`) and DNS-pinned `checkLinks()` / `checkLinksStream()` exports on `linkpeek/node`, with zero extra runtime dependencies:
+  - Provenance-first URL verification: links matching caller-supplied `sources` resolve in 0 ms as `"cited"` with no outbound request.
+  - Anti-exfiltration guard (`uncitedQueryPolicy: "guard" | "block" | "strip" | "allow"`) blocks exfiltration-shaped uncited query strings and credential-bearing path segments with `SUSPECTED_EXFILTRATION` before opening a connection, plus optional `allowedHosts` filtering (`DISALLOWED_HOST`).
+  - `<head>`-based soft-404 detection catches HTTP 200 "Not Found" titles, deep-path redirects to `/` or error routes, and root canonical collapse, reporting exact evidence in `signals`.
+  - Honest observational statuses separate `"dead"` (`404`, `410`, DNS `ENOTFOUND`) from `"unverifiable"` (`403` WAFs, `429`, `5xx`, timeouts).
+  - `checkLinksStream()` passes `AsyncIterable<string>` and `ReadableStream<string>` chunks through with 0 ms added latency while verifying completed URLs in parallel on a side channel.
+  - `sanitizeForAgent()` strips ASCII control characters, Unicode bidi overrides, zero-width characters, and invisible Unicode Tag Block characters (`U+E0000–U+E007F`), caps field lengths, and tags output with `untrustedExternalMetadata: true`.
+- `markdownUrl` result field on `PreviewResult`: discovers `<link rel="alternate" type="text/markdown">` (and `text/x-markdown`) or RFC 8288 HTTP `Link` response headers, resolved and filtered to `http(s)` without fetching.
+- Coding-agent skill at `skills/linkpeek/SKILL.md` with SSRF-safe patterns, `linkpeek/links` recipes, and an `open-graph-scraper` field-mapping table.
+
 ## 3.3.0 - 2026-12-06
 
 ### Added

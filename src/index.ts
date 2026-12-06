@@ -100,6 +100,9 @@ function htmlResult(
 	const result = parseHTML(fetched.html, fetched.finalUrl, options);
 	result.url = fetched.finalUrl;
 	result.statusCode = fetched.statusCode;
+	if (!result.markdownUrl && fetched.markdownHeaderUrl) {
+		result.markdownUrl = fetched.markdownHeaderUrl;
+	}
 	result.truncated = fetched.truncated;
 	return result;
 }
@@ -109,6 +112,7 @@ function mediaResult({
 	finalUrl,
 	statusCode,
 	contentType,
+	markdownHeaderUrl,
 }: FetchResult): PreviewResult {
 	const result = emptyResult(finalUrl, statusCode, safeHostname(finalUrl));
 	const mediaTypeHeader = contentType.toLowerCase().split(";", 1)[0].trim();
@@ -119,6 +123,7 @@ function mediaResult({
 		result.videoType = mediaTypeHeader;
 	}
 	if (mediaTypeHeader.startsWith("audio/")) result.audio = finalUrl;
+	if (markdownHeaderUrl) result.markdownUrl = markdownHeaderUrl;
 	return result;
 }
 
@@ -155,6 +160,7 @@ function emptyResult(
 		twitterPlayerStream: null,
 		themeColor: null,
 		oEmbedUrl: null,
+		markdownUrl: null,
 		truncated: false,
 	};
 }

@@ -215,6 +215,7 @@ Fetches the URL and returns `Promise<PreviewResult>`.
 | `twitterPlayerStream` | `string \| null` | `twitter:player:stream` raw media URL, http(s) only |
 | `themeColor` | `string \| null` | Theme color |
 | `oEmbedUrl` | `string \| null` | Discovered oEmbed endpoint URL. Not fetched |
+| `markdownUrl` | `string \| null` | Discovered Markdown alternate URL from `<link rel="alternate" type="text/markdown">` or an HTTP `Link` response header. Not fetched |
 | `truncated` | `boolean` | `maxBytes` cut the response before the end of `<head>` (or the document, with `includeBodyContent`). `parseHTML()` returns `false` |
 
 Text fields are trimmed and blank values count as missing. JSON-LD fields come from the page's own entity (its article, product and so on), never from a site-wide `Organization` or `WebSite` block.
@@ -228,6 +229,37 @@ import { parseHTML } from "linkpeek";
 
 parseHTML("<title>Hello</title>", "https://example.com").title; // "Hello"
 ```
+
+### `linkpeek/links` — verify LLM-generated links
+
+`checkLinks()` and `checkLinksStream()` verify URLs in text, Markdown, or live LLM token streams without blocking the stream or turning your server into an exfiltration relay.
+
+- **Provenance first:** URLs matching `sources` resolve in 0 ms as `"cited"` with no outbound request.
+- **Anti-exfiltration guard:** Uncited URLs carrying exfiltration-shaped query strings or credential-bearing path segments are blocked with `SUSPECTED_EXFILTRATION` before opening a socket.
+- **`<head>` soft-404 detection:** Catches HTTP 200 "Not Found" titles, deep-path redirects to `/` or `/404`, and root canonical collapse, returning exact evidence in `signals`.
+- **Honest verdicts:** Separates `"dead"` (`404`, `410`, DNS `ENOTFOUND`) from `"unverifiable"` (`403` WAFs, `429`, `5xx`, timeouts).
+
+```typescript
+import { checkLinksStream } from "linkpeek/node"; // DNS-pinned on Node.js; use "linkpeek/links" on edge
+import { rewriteLinks } from "linkpeek/links";
+
+const checked = checkLinksStream(llmStream, {
+  sources: retrievedUrls,
+  onVerdict(verdict) {
+    // Runs on a side channel as each URL finishes streaming
+  },
+});
+
+let text = "";
+for await (const chunk of checked.stream) {
+  text += chunk; // 0 ms pass-through latency
+}
+
+const { links } = await checked.result;
+const cleaned = rewriteLinks(text, links); // optional post-generation cleanup
+```
+
+Also exports `extractLinks()`, `rewriteLinks()`, and `sanitizeForAgent()`.
 
 ### `validateUrl(url, allowPrivateIPs?)` and `isPrivateHost(hostname)`
 

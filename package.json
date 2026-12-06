@@ -24,6 +24,16 @@
 				"default": "./dist/node.cjs"
 			}
 		},
+		"./links": {
+			"import": {
+				"types": "./dist/links.d.ts",
+				"default": "./dist/links.js"
+			},
+			"require": {
+				"types": "./dist/links.d.cts",
+				"default": "./dist/links.cjs"
+			}
+		},
 		"./package.json": "./package.json"
 	},
 	"main": "./dist/index.cjs",
@@ -86,7 +96,13 @@
 		"cloudflare-workers",
 		"bun",
 		"deno",
-		"ssrf"
+		"ssrf",
+		"dns-pinning",
+		"ai-agents",
+		"llm",
+		"link-verification",
+		"citation-verification",
+		"soft-404"
 	],
 	"author": "Adrian Gruber",
 	"license": "MIT",

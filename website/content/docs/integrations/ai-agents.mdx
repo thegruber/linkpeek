@@ -1,8 +1,8 @@
 ---
 title: "AI agents"
-metaTitle: "Link metadata tool for AI agents"
-description: "Build a safe, token-efficient link metadata tool for AI agents and MCP servers with linkpeek/node: DNS-pinned SSRF protection, bounded output, and prompt-injection hygiene."
-heading: "Link metadata for AI agents"
+metaTitle: "Link metadata & LLM link verification for AI agents"
+description: "Build safe link tools for AI agents with linkpeek/node and linkpeek/links: DNS-pinned SSRF protection, provenance-first LLM link verification, soft-404 checks, anti-exfiltration guards, and 0 ms side-channel streaming."
+heading: "Link metadata & link checks for AI agents"
 ---
 
 Use linkpeek when an agent already has a URL and needs a title, description, preview image, site name, or canonical URL before presenting a link. Fetching raw HTML for a link card pulls 100–500 kB of markup into context; linkpeek reads only `<head>`, stops early, and returns a compact typed object (~200–400 bytes of JSON).
@@ -90,6 +90,44 @@ server.registerTool(
 	},
 );
 ```
+
+## Verify LLM-generated links [#verify-links]
+
+Models frequently emit fabricated URLs on real domains (soft-404s that return HTTP 200 with a "Not Found" page or redirect to `/`), and prompt injections can coax a model into emitting exfiltration URLs such as `https://attacker.tld/?d=<secret>`. Fetching every URL an LLM outputs without provenance and exfiltration checks turns your server into an exfiltration relay.
+
+Use `linkpeek/links` (portable across edge runtimes, Bun, Deno, and Node.js) or the DNS-pinned `checkLinks` / `checkLinksStream` exports from `linkpeek/node`:
+
+```ts
+import { checkLinksStream } from "linkpeek/node";
+import { rewriteLinks } from "linkpeek/links";
+
+// 0 ms pass-through: text flows immediately while completed URLs are checked on a side channel.
+const checked = checkLinksStream(llmTextStream, {
+	sources: retrievedSourceUrls, // matched in 0 ms as "cited" without fetching
+	onVerdict(verdict) {
+		// Verdict status: "cited" | "reachable" | "soft-404" | "dead" | "unverifiable" | "blocked" | "not-in-sources"
+		// Emit side-channel UI annotations (e.g. Vercel AI SDK data-* parts)
+	},
+});
+
+let fullText = "";
+for await (const chunk of checked.stream) {
+	fullText += chunk;
+	writeChunkToClient(chunk);
+}
+
+const summary = await checked.result;
+// Optional post-generation cleanup: downgrades dead/soft-404 Markdown links to plain text,
+// while leaving reachable, cited, and unverifiable (403 WAF) links untouched.
+const cleaned = rewriteLinks(fullText, summary.links);
+```
+
+- **Provenance first:** URLs matching `sources` resolve in 0 ms as `"cited"` with no outbound request. Set `fetch: "never"` to run provenance checks only.
+- **Anti-exfiltration guard:** By default (`uncitedQueryPolicy: "guard"`), uncited URLs with exfiltration-shaped query strings or credential-bearing path segments are blocked with `SUSPECTED_EXFILTRATION` before opening a connection. Use `"block"` to reject all uncited query strings or `"strip"` to drop them.
+- **`<head>` soft-404 signals:** Inspects `<title>`, deep-path redirects to `/` or `/404`, and root canonical collapse, reporting the exact evidence in `verdict.signals`.
+- **Honest verdicts:** HTTP `403` (WAFs), `429`, `5xx`, and timeouts return `"unverifiable"` rather than falsely calling protected sites `"dead"`.
+
+For cleaning a `PreviewResult` before placing it in model context, `sanitizeForAgent(result)` from `linkpeek/links` strips ASCII control characters, Unicode bidi overrides, zero-width characters, and Unicode Tag Block characters (`U+E0000–U+E007F`), caps field lengths, and tags the object with `untrustedExternalMetadata: true`.
 
 ## Treat metadata as untrusted input [#boundary]
 

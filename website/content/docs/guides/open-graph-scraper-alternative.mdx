@@ -16,11 +16,11 @@ open-graph-scraper 6.13 only fetches public addresses, so it cannot reach a loca
 ## Choose open-graph-scraper when [#choose-open-graph-scraper]
 
 - You need its breadth of scraped fields and options on Node.js.
-- You want resolved-address checks on Node.js built in: since 6.13 it only requests destinations whose resolved IP addresses are public. linkpeek checks DNS answers on every hop only when you pass `resolveHost`, and does not pin the connection.
 - You already own the fetch and only need parsing: its maintainers point edge and parse-only users to `open-graph-scraper-lite`.
 
 ## Choose linkpeek when [#choose-linkpeek]
 
+- You run on Node.js and want DNS-pinned SSRF protection with zero extra dependencies (`import { preview } from "linkpeek/node"` resolves each hop once and pins the socket directly to the validated IP).
 - You run on Cloudflare Workers, Vercel Edge, Deno or Bun and want fetching, redirect checks and byte limits included.
 - Your users paste links to large pages. linkpeek stops reading after `</head>`, which is where the gap in the table above comes from.
 - Install size matters: 7 installed packages instead of 27.
@@ -38,11 +38,27 @@ const card = {
   image: result.ogImage?.[0]?.url,
 };
 
-// linkpeek
-import { preview } from "linkpeek";
+// linkpeek (Node.js with DNS-pinned SSRF protection)
+import { preview } from "linkpeek/node";
 const card = await preview(url);
 // card.title, card.description, card.image
 ```
+
+### Field mapping
+
+| `open-graph-scraper` | `linkpeek` |
+| --- | --- |
+| `result.ogTitle` / `result.twitterTitle` | `card.title` |
+| `result.ogDescription` / `result.twitterDescription` | `card.description` |
+| `result.ogImage?.[0]?.url` | `card.image` |
+| `result.ogImage?.[0]?.width` / `height` | `card.imageWidth` / `card.imageHeight` |
+| `result.ogSiteName` | `card.siteName` |
+| `result.favicon` | `card.favicon` |
+| `result.ogUrl` | `card.canonicalUrl` |
+| `result.ogType` | `card.mediaType` |
+| `result.author` | `card.author` |
+| `result.ogDate` / `result.articlePublishedTime` | `card.publishedDate` |
+| `result.ogVideo?.[0]?.url` | `card.video` (and `card.videoType`) |
 
 linkpeek falls back from Open Graph to Twitter Card, Dublin Core, the document title and JSON-LD on its own, so one field holds the best value. HTTP error pages resolve with their `statusCode`; check it before caching. The [API reference](/api/) lists every field and error code.
 

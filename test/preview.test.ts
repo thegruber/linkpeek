@@ -506,4 +506,44 @@ describe("preview() call budget", () => {
 		expect(result.title).toBe("Early");
 		expect(result.truncated).toBe(true);
 	});
+
+	it("discovers markdownUrl from HTTP Link header when HTML has no markdown alternate", async () => {
+		const html = "<html><head><title>Docs</title></head></html>";
+		const result = await preview("https://example.com/docs/intro", {
+			fetch: async () =>
+				new Response(html, {
+					headers: {
+						"content-type": "text/html",
+						link: '</feed.xml>; rel="alternate"; type="application/rss+xml", </docs/intro.md>; rel="alternate"; type="text/markdown"',
+					},
+				}),
+		});
+		expect(result.markdownUrl).toBe("https://example.com/docs/intro.md");
+	});
+
+	it("prefers HTML markdown alternate over HTTP Link header and ignores unsafe Link schemes", async () => {
+		const html =
+			'<html><head><link rel="alternate" type="text/markdown" href="/html.md"></head></html>';
+		const result = await preview("https://example.com/page", {
+			fetch: async () =>
+				new Response(html, {
+					headers: {
+						"content-type": "text/html",
+						link: '</header.md>; rel="alternate"; type="text/markdown"',
+					},
+				}),
+		});
+		expect(result.markdownUrl).toBe("https://example.com/html.md");
+
+		const unsafe = await preview("https://example.com/page", {
+			fetch: async () =>
+				new Response("<html><head><title>No link</title></head></html>", {
+					headers: {
+						"content-type": "text/html",
+						link: '<javascript:alert(1)>; rel="alternate"; type="text/markdown"',
+					},
+				}),
+		});
+		expect(unsafe.markdownUrl).toBeNull();
+	});
 });

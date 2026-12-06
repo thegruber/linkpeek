@@ -123,6 +123,11 @@ export interface PreviewResult {
 	/** Discovered oEmbed endpoint URL. Not fetched. */
 	oEmbedUrl: string | null;
 	/**
+	 * Discovered Markdown alternate URL from `<link rel="alternate" type="text/markdown">`
+	 * or an HTTP `Link` response header. Filtered to http(s) and not fetched.
+	 */
+	markdownUrl: string | null;
+	/**
 	 * True when `maxBytes` cut the response before linkpeek saw everything it
 	 * reads (the end of `<head>`, or the whole document with
 	 * `includeBodyContent`), so later metadata may be missing. Raise `maxBytes`

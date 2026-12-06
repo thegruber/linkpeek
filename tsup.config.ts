@@ -1,18 +1,20 @@
 import { defineConfig } from "tsup";
 
-function externalCorePlugin(targetPath: string) {
+function externalSubpathPlugin(targets: Record<string, string>) {
 	return {
-		name: "external-core",
+		name: "external-subpath",
 		setup(build: {
 			onResolve: (
 				opts: { filter: RegExp },
-				cb: () => { path: string; external: boolean },
+				cb: (args: {
+					path: string;
+				}) => { path: string; external: boolean } | undefined,
 			) => void;
 		}) {
-			build.onResolve({ filter: /^\.\/index\.js$/ }, () => ({
-				path: targetPath,
-				external: true,
-			}));
+			build.onResolve({ filter: /^\.\/(index|links)\.js$/ }, (args) => {
+				const mapped = targets[args.path];
+				return mapped ? { path: mapped, external: true } : undefined;
+			});
 		},
 	};
 }
@@ -27,6 +29,24 @@ export default defineConfig([
 		treeshake: true,
 	},
 	{
+		entry: ["src/links.ts"],
+		format: ["esm"],
+		dts: true,
+		clean: false,
+		splitting: false,
+		treeshake: true,
+		esbuildPlugins: [externalSubpathPlugin({ "./index.js": "./index.js" })],
+	},
+	{
+		entry: ["src/links.ts"],
+		format: ["cjs"],
+		dts: true,
+		clean: false,
+		splitting: false,
+		treeshake: true,
+		esbuildPlugins: [externalSubpathPlugin({ "./index.js": "./index.cjs" })],
+	},
+	{
 		entry: ["src/node.ts"],
 		format: ["esm"],
 		dts: true,
@@ -34,7 +54,12 @@ export default defineConfig([
 		splitting: false,
 		treeshake: true,
 		tsconfig: "tsconfig.node.json",
-		esbuildPlugins: [externalCorePlugin("./index.js")],
+		esbuildPlugins: [
+			externalSubpathPlugin({
+				"./index.js": "./index.js",
+				"./links.js": "./links.js",
+			}),
+		],
 	},
 	{
 		entry: ["src/node.ts"],
@@ -44,6 +69,11 @@ export default defineConfig([
 		splitting: false,
 		treeshake: true,
 		tsconfig: "tsconfig.node.json",
-		esbuildPlugins: [externalCorePlugin("./index.cjs")],
+		esbuildPlugins: [
+			externalSubpathPlugin({
+				"./index.js": "./index.cjs",
+				"./links.js": "./links.cjs",
+			}),
+		],
 	},
 ]);

@@ -182,6 +182,12 @@ function hasRel(rel: string, token: string): boolean {
 	return rel.split(/\s+/).includes(token);
 }
 
+function isMarkdownMime(type: string | undefined): boolean {
+	if (!type) return false;
+	const essence = type.split(";", 1)[0].trim().toLowerCase();
+	return essence === "text/markdown" || essence === "text/x-markdown";
+}
+
 function iconRank(
 	sizes: string | undefined,
 	type: string | undefined,
@@ -257,6 +263,7 @@ export function parseHTML(
 	let imageSrcHref: string | null = null;
 	let itempropImage: string | null = null;
 	let oEmbedUrl: string | null = null;
+	const markdownHrefs: string[] = [];
 	let htmlLang: string | null = null;
 	let firstBodyImage: string | null = null;
 	let documentBaseUrl: string | null = null;
@@ -361,6 +368,11 @@ export function parseHTML(
 						(attrs.type || "").toLowerCase().includes("oembed")
 					) {
 						oEmbedUrl = href;
+					}
+
+					// Markdown alternate discovery (e.g. .md twins for AI agents)
+					if (hasRel(rel, "alternate") && isMarkdownMime(attrs.type)) {
+						markdownHrefs.push(href);
 					}
 
 					// itemprop="image" on link tags
@@ -573,6 +585,7 @@ export function parseHTML(
 		),
 		themeColor: getText("theme-color"),
 		oEmbedUrl: resolveHttpUrl(oEmbedUrl, effectiveBaseUrl),
+		markdownUrl: firstSafeUrl(markdownHrefs),
 		truncated: false,
 	};
 }

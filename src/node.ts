@@ -12,6 +12,14 @@ import {
 	type PreviewResult,
 	validateUrl,
 } from "./index.js";
+import {
+	type CheckLinksOptions,
+	type CheckLinksResult,
+	type CheckLinksStreamHandle,
+	type CheckLinksStreamOptions,
+	checkLinks as coreCheckLinks,
+	checkLinksStream as coreCheckLinksStream,
+} from "./links.js";
 
 /** A single IP address returned by a DNS lookup. */
 export interface PinnedLookupResult {
@@ -78,6 +86,37 @@ export async function preview(
 		pinnedFetch = defaultPublicFetch;
 	}
 	return await corePreview(url, { ...options, fetch: pinnedFetch });
+}
+
+/**
+ * Verify links on Node.js with DNS-pinned SSRF protection enabled by default.
+ *
+ * Drop-in Node.js counterpart to `checkLinks()` from `"linkpeek/links"`:
+ * unless you supply your own `options.previewFn` or `options.fetchImpl`, every
+ * outbound check uses `preview()` from `"linkpeek/node"`.
+ */
+export async function checkLinks(
+	input: string | readonly string[],
+	options: CheckLinksOptions = {},
+): Promise<CheckLinksResult> {
+	if (options.previewFn || options.fetchImpl) {
+		return await coreCheckLinks(input, options);
+	}
+	return await coreCheckLinks(input, { ...options, previewFn: preview });
+}
+
+/**
+ * Verify links in a live text stream on Node.js with DNS-pinned SSRF
+ * protection enabled by default.
+ */
+export function checkLinksStream(
+	input: AsyncIterable<string> | ReadableStream<string>,
+	options: CheckLinksStreamOptions = {},
+): CheckLinksStreamHandle {
+	if (options.previewFn || options.fetchImpl) {
+		return coreCheckLinksStream(input, options);
+	}
+	return coreCheckLinksStream(input, { ...options, previewFn: preview });
 }
 
 /**

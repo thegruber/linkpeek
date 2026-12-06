@@ -56,6 +56,7 @@ export const metadata: Metadata = {
 const safety = [
 	"Every redirect is checked before linkpeek follows it.",
 	"URLs that point at private, loopback or cloud-metadata IPs, like 169.254.169.254, are refused by default.",
+	"On Node.js, linkpeek/node pins each hop to its validated DNS answer before opening a socket.",
 	"It keeps at most 30 kB, so a huge response can't exhaust memory.",
 	"Credential headers are refused, and custom headers are dropped on cross-origin redirects.",
 ];
@@ -66,7 +67,7 @@ const runtimes = [
 	["Cloudflare Workers", "/integrations/cloudflare-workers/"],
 	["Bun and Deno", "/quick-start/#install"],
 	["React card", "/integrations/react/"],
-	["AI agents", "/integrations/ai-agents/"],
+	["AI agents & link checks", "/integrations/ai-agents/"],
 ];
 
 const comparisons = [
@@ -229,10 +230,17 @@ export default async function HomePage() {
 						sets up caching and the safety rules. Agents can also read{" "}
 						<a href="prompt.md" className="u-line">
 							prompt.md
-						</a>{" "}
-						and{" "}
+						</a>
+						,{" "}
 						<a href="llms.txt" className="u-line">
 							llms.txt
+						</a>{" "}
+						and the{" "}
+						<a
+							href={`${repository}/blob/main/skills/linkpeek/SKILL.md`}
+							className="u-line"
+						>
+							SKILL.md
 						</a>
 						.
 					</p>

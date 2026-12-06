@@ -1,6 +1,7 @@
 import { Parser } from "htmlparser2";
 import { LinkpeekError } from "./errors.js";
 import { createHeadBoundaryDetector } from "./parse.js";
+import { resolveHttpUrl } from "./resolve.js";
 import type { PreviewOptions } from "./types.js";
 import { isIpLiteral, isPrivateHost, validateUrl } from "./validate.js";
 
@@ -37,6 +38,8 @@ export interface FetchResult {
 	contentType: string;
 	isHtml: boolean;
 	statusCode: number;
+	/** Discovered Markdown alternate URL from the HTTP `Link` header, if any. */
+	markdownHeaderUrl: string | null;
 	/** maxBytes stopped reading before the head (or, with body content, the document) ended. */
 	truncated: boolean;
 }
@@ -340,6 +343,10 @@ async function readFetchResponse(
 ): Promise<FetchResult> {
 	const statusCode = response.status;
 	const contentType = response.headers.get("content-type") || "";
+	const markdownHeaderUrl = extractMarkdownLinkHeader(
+		response.headers.get("link"),
+		finalUrl,
+	);
 	const normalizedContentType = contentType.toLowerCase();
 	// No Content-Type: sniff the first bytes like a browser would.
 	let sniffing = normalizedContentType.trim() === "";
@@ -356,6 +363,7 @@ async function readFetchResponse(
 			contentType,
 			isHtml,
 			statusCode,
+			markdownHeaderUrl,
 			truncated: false,
 		};
 	}
@@ -421,6 +429,7 @@ async function readFetchResponse(
 			contentType,
 			isHtml,
 			statusCode,
+			markdownHeaderUrl,
 			truncated: false,
 		};
 	}
@@ -431,7 +440,117 @@ async function readFetchResponse(
 	// In fast mode a cut only matters when it came before the head ended.
 	const truncated = hitLimit && !headDetector?.headClosed;
 
-	return { html, finalUrl, contentType, isHtml, statusCode, truncated };
+	return {
+		html,
+		finalUrl,
+		contentType,
+		isHtml,
+		statusCode,
+		markdownHeaderUrl,
+		truncated,
+	};
+}
+
+/**
+ * Extract the first safe HTTP(S) `rel="alternate"` Markdown URL from an
+ * RFC 8288 HTTP `Link` response header.
+ */
+function extractMarkdownLinkHeader(
+	header: string | null,
+	baseUrl: string,
+): string | null {
+	if (!header) return null;
+	for (const entry of splitLinkHeader(header)) {
+		const trimmed = entry.trim();
+		if (!trimmed.startsWith("<")) continue;
+		const closeBracket = trimmed.indexOf(">");
+		if (closeBracket <= 1) continue;
+		const target = trimmed.slice(1, closeBracket).trim();
+		const params = parseLinkParams(trimmed.slice(closeBracket + 1));
+		const relTokens = (params.get("rel") || "")
+			.toLowerCase()
+			.split(/\s+/)
+			.filter(Boolean);
+		if (!relTokens.includes("alternate")) continue;
+		const type = (params.get("type") || "")
+			.split(";", 1)[0]
+			.trim()
+			.toLowerCase();
+		if (type !== "text/markdown" && type !== "text/x-markdown") continue;
+		const resolved = resolveHttpUrl(target, baseUrl);
+		if (resolved) return resolved;
+	}
+	return null;
+}
+
+function splitLinkHeader(header: string): string[] {
+	const parts: string[] = [];
+	let start = 0;
+	let inAngle = false;
+	let inQuotes = false;
+	let escaped = false;
+	for (let i = 0; i < header.length; i++) {
+		const ch = header[i];
+		if (escaped) {
+			escaped = false;
+			continue;
+		}
+		if (inQuotes) {
+			if (ch === "\\") escaped = true;
+			else if (ch === '"') inQuotes = false;
+			continue;
+		}
+		if (inAngle) {
+			if (ch === ">") inAngle = false;
+			continue;
+		}
+		if (ch === "<") inAngle = true;
+		else if (ch === '"') inQuotes = true;
+		else if (ch === ",") {
+			parts.push(header.slice(start, i));
+			start = i + 1;
+		}
+	}
+	parts.push(header.slice(start));
+	return parts;
+}
+
+function parseLinkParams(raw: string): Map<string, string> {
+	const params = new Map<string, string>();
+	let i = 0;
+	while (i < raw.length) {
+		while (
+			i < raw.length &&
+			(raw[i] === ";" || raw[i] === " " || raw[i] === "\t")
+		)
+			i++;
+		if (i >= raw.length) break;
+		const eq = raw.indexOf("=", i);
+		const semi = raw.indexOf(";", i);
+		if (eq === -1 || (semi !== -1 && semi < eq)) {
+			i = semi === -1 ? raw.length : semi + 1;
+			continue;
+		}
+		const name = raw.slice(i, eq).trim().toLowerCase();
+		i = eq + 1;
+		while (i < raw.length && (raw[i] === " " || raw[i] === "\t")) i++;
+		let value = "";
+		if (raw[i] === '"') {
+			i++;
+			while (i < raw.length && raw[i] !== '"') {
+				if (raw[i] === "\\" && i + 1 < raw.length) i++;
+				value += raw[i++];
+			}
+			if (raw[i] === '"') i++;
+			while (i < raw.length && raw[i] !== ";") i++;
+		} else {
+			const end = raw.indexOf(";", i);
+			value = (end === -1 ? raw.slice(i) : raw.slice(i, end)).trim();
+			i = end === -1 ? raw.length : end;
+		}
+		if (name && !params.has(name)) params.set(name, value);
+	}
+	return params;
 }
 
 // WHATWG MIME sniffing patterns for HTML (plus <meta>, which many pages

@@ -5,7 +5,8 @@
 	"license": "MIT",
 	"exports": {
 		".": "./src/index.ts",
-		"./node": "./src/node.ts"
+		"./node": "./src/node.ts",
+		"./links": "./src/links.ts"
 	},
 	"publish": {
 		"include": [
