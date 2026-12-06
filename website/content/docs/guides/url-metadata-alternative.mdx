@@ -17,7 +17,7 @@ url-metadata was measured through its own fetch, with `requestFilteringAgentOpti
 
 - You need its broad output: all meta tags, Google Scholar citations, hreflang, redirect chain, response headers and timing, narrowed with its `fields` option when you want less.
 - You need proxy mode to route blocked pages through an unblocking service, including headless rendering and screenshots from those vendors.
-- You want resolved-address checks on Node.js built in: its README says Node.js requests to private and reserved addresses are blocked by default through `request-filtering-agent`. linkpeek checks DNS answers on every hop only when you pass `resolveHost`, and does not pin the connection.
+- You want resolved-address checks on Node.js on the root import: its README says Node.js requests to private and reserved addresses are blocked by default through `request-filtering-agent`. With linkpeek, DNS pinning on Node.js is provided via `import { preview } from "linkpeek/node"` so the root export stays edge-compatible.
 
 ## Choose linkpeek when [#choose-linkpeek]
 

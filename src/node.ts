@@ -2,10 +2,16 @@ import type { LookupAddress } from "node:dns";
 import { lookup as dnsLookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
-import type { Readable } from "node:stream";
+import type { Readable, Transform } from "node:stream";
 import zlib from "node:zlib";
-import { LinkpeekError } from "./errors.js";
-import { isPrivateHost, validateUrl } from "./fetch.js";
+import {
+	preview as corePreview,
+	isPrivateHost,
+	LinkpeekError,
+	type PreviewOptions,
+	type PreviewResult,
+	validateUrl,
+} from "./index.js";
 
 /** A single IP address returned by a DNS lookup. */
 export interface PinnedLookupResult {
@@ -31,14 +37,57 @@ export interface PinnedFetchOptions {
 
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_CONTENT_ENCODINGS = 3;
+
+let defaultPublicFetch: typeof globalThis.fetch | null = null;
+let defaultPrivateFetch: typeof globalThis.fetch | null = null;
+
+/**
+ * Extract link preview metadata from a URL on Node.js with DNS-pinned SSRF
+ * protection enabled by default.
+ *
+ * Drop-in Node.js counterpart to `preview()` from `"linkpeek"`: unless you
+ * supply your own `options.fetch`, every hop resolves DNS once, blocks private
+ * or internal answers before opening a socket, and connects directly to the
+ * validated IP (closing the DNS-rebinding window with no extra dependencies).
+ *
+ * @example
+ * ```ts
+ * import { preview } from "linkpeek/node";
+ *
+ * const card = await preview("https://example.com");
+ * ```
+ */
+export async function preview(
+	url: string,
+	options: PreviewOptions = {},
+): Promise<PreviewResult> {
+	if (options.fetch) {
+		return await corePreview(url, options);
+	}
+	let pinnedFetch: typeof globalThis.fetch;
+	if (options.allowPrivateIPs) {
+		if (!defaultPrivateFetch) {
+			defaultPrivateFetch = createPinnedFetch({ allowPrivateIPs: true });
+		}
+		pinnedFetch = defaultPrivateFetch;
+	} else {
+		if (!defaultPublicFetch) {
+			defaultPublicFetch = createPinnedFetch({ allowPrivateIPs: false });
+		}
+		pinnedFetch = defaultPublicFetch;
+	}
+	return await corePreview(url, { ...options, fetch: pinnedFetch });
+}
 
 /**
  * Create a Node.js `fetch` implementation that pins each connection to its
  * validated DNS answer, closing the DNS-rebinding window between lookup and
  * socket connect.
  *
- * Pass the returned function as `options.fetch` to `preview()`. Uses only
- * built-in Node.js modules (`node:http`, `node:https`, `node:dns/promises`,
+ * Pass the returned function as `options.fetch` to `preview()`, or import
+ * `preview` directly from `"linkpeek/node"` for the default pinned setup. Uses
+ * only built-in Node.js modules (`node:http`, `node:https`, `node:dns/promises`,
  * `node:zlib`) with no extra dependencies.
  *
  * @example
@@ -59,7 +108,9 @@ export function createPinnedFetch(
 		input: RequestInfo | URL,
 		init?: RequestInit,
 	): Promise<Response> {
-		const signal = init?.signal ?? undefined;
+		const isRequest =
+			typeof Request !== "undefined" && input instanceof Request;
+		const signal = init?.signal ?? (isRequest ? input.signal : undefined);
 		if (signal?.aborted) {
 			throw signal.reason ?? new DOMException("Aborted", "AbortError");
 		}
@@ -73,8 +124,12 @@ export function createPinnedFetch(
 
 		validateUrl(urlString, allowPrivateIPs);
 		const url = new URL(urlString);
-		const method = (init?.method ?? "GET").toUpperCase();
-		const headers = normalizeHeaders(init?.headers);
+		const method = (
+			init?.method ?? (isRequest ? input.method : "GET")
+		).toUpperCase();
+		const headers = normalizeHeaders(
+			init?.headers ?? (isRequest ? input.headers : undefined),
+		);
 		if (!("accept-encoding" in headers)) {
 			headers["accept-encoding"] = "gzip, deflate, br";
 		}
@@ -217,8 +272,17 @@ export function createPinnedFetch(
 						return;
 					}
 
-					const stream = createDecodedStream(res, responseHeaders);
-					const webBody = readableToWebStream(stream, res, req, signal);
+					const { stream, decoders } = createDecodedStream(
+						res,
+						responseHeaders,
+					);
+					const webBody = readableToWebStream(
+						stream,
+						decoders,
+						res,
+						req,
+						signal,
+					);
 					const response = new Response(webBody, {
 						status,
 						statusText: res.statusMessage ?? "",
@@ -274,40 +338,49 @@ function toWebHeaders(raw: http.IncomingHttpHeaders): Headers {
 function createDecodedStream(
 	res: http.IncomingMessage,
 	headers: Headers,
-): Readable {
-	const encoding = (headers.get("content-encoding") ?? "")
+): { stream: Readable; decoders: Readable[] } {
+	const raw = headers.get("content-encoding");
+	if (!raw) return { stream: res, decoders: [] };
+
+	const encodings = raw
 		.toLowerCase()
-		.split(",", 1)[0]
-		.trim();
-	if (encoding === "gzip" || encoding === "x-gzip") {
-		headers.delete("content-encoding");
-		headers.delete("content-length");
-		const gunzip = zlib.createGunzip();
-		res.on("error", (err) => gunzip.destroy(err));
-		res.pipe(gunzip);
-		return gunzip;
+		.split(",")
+		.map((part) => part.trim())
+		.filter((part) => part.length > 0 && part !== "identity");
+
+	if (encodings.length === 0 || encodings.length > MAX_CONTENT_ENCODINGS) {
+		return { stream: res, decoders: [] };
 	}
-	if (encoding === "deflate") {
-		headers.delete("content-encoding");
-		headers.delete("content-length");
-		const inflate = zlib.createInflate();
-		res.on("error", (err) => inflate.destroy(err));
-		res.pipe(inflate);
-		return inflate;
+
+	// RFC 9110 §8.4: stacked content-encodings are decoded in reverse order.
+	const decoders: Transform[] = [];
+	let current: Readable = res;
+	for (let i = encodings.length - 1; i >= 0; i--) {
+		const enc = encodings[i];
+		let decoder: Transform | null = null;
+		if (enc === "gzip" || enc === "x-gzip") decoder = zlib.createGunzip();
+		else if (enc === "deflate") decoder = zlib.createInflate();
+		else if (enc === "br") decoder = zlib.createBrotliDecompress();
+		else {
+			for (const d of decoders) d.destroy();
+			return { stream: res, decoders: [] };
+		}
+		const prev = current;
+		const next = decoder;
+		prev.on("error", (err) => next.destroy(err));
+		prev.pipe(next);
+		decoders.push(next);
+		current = next;
 	}
-	if (encoding === "br") {
-		headers.delete("content-encoding");
-		headers.delete("content-length");
-		const brotli = zlib.createBrotliDecompress();
-		res.on("error", (err) => brotli.destroy(err));
-		res.pipe(brotli);
-		return brotli;
-	}
-	return res;
+
+	headers.delete("content-encoding");
+	headers.delete("content-length");
+	return { stream: current, decoders };
 }
 
 function readableToWebStream(
 	stream: Readable,
+	decoders: Readable[],
 	res: http.IncomingMessage,
 	req: http.ClientRequest | null,
 	signal: AbortSignal | undefined,
@@ -318,7 +391,7 @@ function readableToWebStream(
 		if (done) return;
 		done = true;
 		signal?.removeEventListener("abort", onAbort);
-		if (stream !== res) stream.destroy();
+		for (const decoder of decoders) decoder.destroy();
 		res.destroy();
 		req?.destroy();
 	};
@@ -352,6 +425,9 @@ function readableToWebStream(
 						? new TextEncoder().encode(chunk)
 						: new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
 				controller.enqueue(bytes);
+				if (controller.desiredSize !== null && controller.desiredSize <= 0) {
+					stream.pause();
+				}
 			});
 
 			stream.on("end", () => {
@@ -370,6 +446,19 @@ function readableToWebStream(
 					// Controller already closed/errored.
 				}
 			});
+
+			stream.on("close", () => {
+				if (done) return;
+				teardown();
+				try {
+					controller.error(new Error("Premature close"));
+				} catch {
+					// Controller already closed/errored.
+				}
+			});
+		},
+		pull() {
+			if (!done) stream.resume();
 		},
 		cancel() {
 			teardown();

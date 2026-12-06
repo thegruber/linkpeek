@@ -47,7 +47,7 @@ For a public preview endpoint, parsing is the easy part. What matters is which l
 
 | Package | Security consideration as of 15 November 2026 |
 | --- | --- |
-| linkpeek | Blocks credential-bearing input, common secret headers, private/special-use IP literals, and redirect targets by default. By default it does not resolve hostnames. The opt-in `resolveHost` checks DNS answers on every hop but does not pin the connection: platform `fetch` owns DNS, so a hostname that resolves to a private address needs egress controls. |
+| linkpeek | Blocks credential-bearing input, common secret headers, private/special-use IP literals, and redirect targets by default. The universal `linkpeek` export uses platform `fetch` (no built-in DNS resolution; `resolveHost` checks answers per hop). On Node.js, `linkpeek/node` (`preview` and `createPinnedFetch`) resolves each hop once, rejects private answers, and pins the socket to the validated IP with no extra dependencies. |
 | `link-preview-js` | Version 6.0.0 resolves each hostname and redirect hop, rejects private results, and pins the connection to the checked addresses in Node.js. Versions through 4.0.0 were affected by [CVE-2026-43897](https://github.com/advisories/GHSA-4gp8-rjrq-ch6q). |
 | `open-graph-scraper` | Since 6.13.0 the main package only requests destinations whose resolved addresses are public and checks redirects first, with no opt-out. If you already own the fetch, compare the parse-only [`open-graph-scraper-lite`](https://github.com/jshemas/openGraphScraper/issues/203). |
 | `metascraper` | The application supplies HTML, so redirect validation, address policy, timeouts, byte limits, and credentials belong to the caller's fetch implementation. |

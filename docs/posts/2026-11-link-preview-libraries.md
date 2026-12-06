@@ -89,7 +89,7 @@ Where things stood on 15 November 2026. This moved fast: two of these libraries 
 
 - **link-preview-js 6.0.0** resolves the hostname of the URL and of every redirect hop with `dns.lookup`, rejects private results, and pins the connection to the addresses it checked, which defeats DNS rebinding. This is the strongest default of the six on Node.js. It needs Node's `undici`; the separate mobile entry point skips the check.
 - **open-graph-scraper 6.13.0** only requests destinations whose resolved addresses are public, checks redirects before following them, and has no opt-out.
-- **linkpeek 3.0.0** blocks private and special-use IP literals in every spelling (including mapped IPv6, NAT64 and 6to4 forms) and internal names such as `*.internal` and single-label hosts, validates every redirect hop, caps retained bytes (30 kB by default), and rejects common credential headers. It runs on any runtime's `fetch`, including Workers and Deno where DNS isn't exposed, so it does not resolve hostnames by default. On Node.js an opt-in `resolveHost` option checks the DNS answers for every hop, but it does not pin the connection the way link-preview-js does, so a hostile DNS server can still answer differently when `fetch` connects. Pair it with egress policy at the network layer.
+- **linkpeek 3.3.0** blocks private and special-use IP literals in every spelling (including mapped IPv6, NAT64 and 6to4 forms) and internal names such as `*.internal` and single-label hosts, validates every redirect hop, caps retained bytes (30 kB by default), and rejects common credential headers. The root `linkpeek` export runs on any runtime's `fetch` (including Workers and Deno where DNS isn't exposed), so it does not resolve hostnames by default. On Node.js, `import { preview } from "linkpeek/node"` resolves each hop once, rejects private answers before opening a socket, and pins the connection to the validated IP using built-in `node:http`/`node:https` with no extra dependencies. Still pair it with egress policy at the network layer.
 - **unfurl.js** is [archived](https://github.com/jacktuck/unfurl), with no release since February 2024. An open [pull request](https://github.com/jacktuck/unfurl/pull/117) describes URLs reaching `node-fetch` without destination validation.
 - **metascraper** doesn't fetch, so redirect validation, address policy, timeouts and byte limits are your fetch layer's job.
 - **url-metadata** exposes request-filtering agent options; review its defaults against your threat model.
@@ -98,7 +98,7 @@ None of this is a security rating. Whatever you pick, rate-limit the endpoint, c
 
 ## Which one should you use?
 
-- **Small, fast previews on edge runtimes (Workers, Vercel Edge, Deno, Bun) or for large pages:** linkpeek. That is what I built it for. On a public Node.js endpoint, pass `resolveHost` and pair it with egress rules.
+- **Small, fast previews on edge runtimes (Workers, Vercel Edge, Deno, Bun), Node.js, or for large pages:** linkpeek. That is what I built it for. On a public Node.js endpoint, import `preview` from `linkpeek/node` for DNS pinning and pair it with egress rules.
 - **The strictest built-in SSRF defense on Node.js:** link-preview-js 6.
 - **Rich article metadata with provider-specific rules:** metascraper.
 - **Finding the first URL inside free text:** link-preview-js.

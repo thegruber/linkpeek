@@ -140,16 +140,15 @@ A preview endpoint fetches whatever URL a user sends it. Without checks, someone
 - internal names like `localhost`, `*.internal` and `*.local`;
 - URLs with credentials in them, and credential headers you might pass by mistake.
 
-On Node.js, use `createPinnedFetch()` from `linkpeek/node` to pin every hop's socket to its validated DNS answer (closing the DNS-rebinding window, with no extra dependencies):
+On Node.js, import `preview` from `linkpeek/node` to pin every hop's socket to its validated DNS answer automatically (closing the DNS-rebinding window, with no extra dependencies):
 
 ```typescript
-import { preview } from "linkpeek";
-import { createPinnedFetch } from "linkpeek/node";
+import { preview } from "linkpeek/node";
 
-await preview(url, { fetch: createPinnedFetch() });
+const card = await preview(url);
 ```
 
-If you need a custom `fetch` or are on a runtime without `node:http`, you can also pass `resolveHost` to check each hop's DNS answers (narrowing rebinding, though `fetch` still resolves the name again):
+For custom DNS resolvers or tests, `createPinnedFetch()` from `linkpeek/node` returns the underlying pinned `fetch` function (`preview(url, { fetch: createPinnedFetch() })`). If you bring your own `fetch` or are on a runtime without `node:http`, you can also pass `resolveHost` to check each hop's DNS answers (narrowing rebinding, though `fetch` still resolves the name again):
 
 ```typescript
 import { lookup } from "node:dns/promises";

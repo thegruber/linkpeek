@@ -7,14 +7,27 @@ const cjs = require("../dist/index.cjs");
 const nodeEsm = await import("../dist/node.js");
 const nodeCjs = require("../dist/node.cjs");
 
-for (const [format, nodeLib] of [
-	["ESM", nodeEsm],
-	["CommonJS", nodeCjs],
+for (const [format, library, nodeLib] of [
+	["ESM", esm, nodeEsm],
+	["CommonJS", cjs, nodeCjs],
 ]) {
+	assert.equal(
+		typeof nodeLib.preview,
+		"function",
+		`${format} linkpeek/node preview export`,
+	);
 	assert.equal(
 		typeof nodeLib.createPinnedFetch,
 		"function",
 		`${format} createPinnedFetch export`,
+	);
+	// Verify linkpeek/node shares the exact same LinkpeekError class instance as linkpeek
+	await assert.rejects(
+		() => nodeLib.preview("http://127.0.0.1/"),
+		(err) =>
+			err instanceof library.LinkpeekError &&
+			err.code === "PRIVATE_NETWORK_BLOCKED",
+		`${format} linkpeek/node throws core LinkpeekError instance`,
 	);
 }
 

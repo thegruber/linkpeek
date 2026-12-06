@@ -1,66 +1,119 @@
 ---
 title: "AI agents"
 metaTitle: "Link metadata tool for AI agents"
-description: "Create a link metadata tool for AI agents with TypeScript. Includes URL fetching, caching, and handling untrusted page content."
+description: "Build a safe, token-efficient link metadata tool for AI agents and MCP servers with linkpeek/node: DNS-pinned SSRF protection, bounded output, and prompt-injection hygiene."
 heading: "Link metadata for AI agents"
 ---
 
-Use linkpeek when an agent already has a URL and needs a title, description, preview image, site name, or canonical URL before presenting a link. Keep fetching in trusted server code and return only the metadata the agent needs.
+Use linkpeek when an agent already has a URL and needs a title, description, preview image, site name, or canonical URL before presenting a link. Fetching raw HTML for a link card pulls 100–500 kB of markup into context; linkpeek reads only `<head>`, stops early, and returns a compact typed object (~200–400 bytes of JSON).
 
-This guide shows a framework-neutral helper for link labels and source cards. linkpeek does not include an agent framework connector or an MCP server.
+This guide shows a framework-neutral helper plus copy-paste patterns for MCP servers and tool-calling SDKs. linkpeek is a library, not an MCP server or framework connector.
 
-Titles and descriptions are supplied by the target site. They can be missing, misleading, or unrelated to the full article. Use a separate content retrieval step when an agent needs to read, summarize, or verify a source.
+Titles and descriptions are supplied by the target site. They can be missing, misleading, or adversarial. Use a separate content retrieval step when an agent needs to read, summarize, or verify a source.
 
-## Create a metadata tool [#tool]
+## Create a safe metadata tool [#tool]
 
 ```bash
 npm install linkpeek
 ```
 
+On Node.js, import `preview` from `linkpeek/node` so every hop's socket is pinned to its validated DNS answer (blocking SSRF and DNS rebinding with no extra dependencies). On edge runtimes (Cloudflare Workers, Vercel Edge, Deno), import `preview` from `linkpeek`.
+
 ```ts
-import { preview } from "linkpeek";
+import { LinkpeekError } from "linkpeek";
+import { preview } from "linkpeek/node";
+
+// Strip ASCII control characters and Unicode bidi overrides before passing text to a model.
+const CONTROL_AND_BIDI = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
+
+function sanitizeForModel(value: string | null, maxLength: number): string | null {
+	if (!value) return null;
+	const cleaned = value.replace(CONTROL_AND_BIDI, "").trim();
+	return cleaned ? cleaned.slice(0, maxLength) : null;
+}
 
 export async function inspectLink(url: string) {
-	const result = await preview(url, {
-		timeout: 5_000,
-		maxBytes: 30_000,
-	});
+	try {
+		const result = await preview(url, {
+			timeout: 5_000,
+			maxBytes: 30_000,
+		});
 
-	return {
-		statusCode: result.statusCode,
-		url: result.canonicalUrl,
-		title: result.title?.slice(0, 300) ?? null,
-		description: result.description?.slice(0, 800) ?? null,
-		image: result.image,
-		siteName: result.siteName,
-	};
+		return {
+			ok: result.statusCode >= 200 && result.statusCode < 400,
+			statusCode: result.statusCode,
+			url: result.canonicalUrl,
+			siteName: sanitizeForModel(result.siteName, 120),
+			title: sanitizeForModel(result.title, 200),
+			description: sanitizeForModel(result.description, 400),
+			image: result.image,
+			publishedDate: result.publishedDate,
+		};
+	} catch (error) {
+		if (error instanceof LinkpeekError) {
+			return { ok: false, errorCode: error.code };
+		}
+		throw error;
+	}
 }
 ```
 
-Register this function with the tool mechanism of your agent framework using one required string input named `url`. It extracts page metadata; it does not execute JavaScript or return article text. Check `statusCode` before presenting a successful source card: HTML error pages can also contain metadata.
+Check `ok` / `statusCode` before presenting a source card: HTML error pages (404, 403, 500) still resolve with their metadata. Returning `errorCode` (`INVALID_URL`, `PRIVATE_NETWORK_BLOCKED`, `TIMEOUT`, `FETCH_FAILED`) gives the agent a clean signal to fall back to a plain link without leaking stack traces or internal network details.
 
-For an MCP integration, your server must register a tool with an input schema and a handler that calls this helper. The [MCP tools specification](https://modelcontextprotocol.io/specification/latest/server/tools) describes this mechanism.
+## Wire into an MCP server [#mcp]
+
+Register `inspectLink` behind an [MCP tool](https://modelcontextprotocol.io/specification/latest/server/tools) with a single `url` input and explicit untrusted-data framing:
+
+```ts
+server.registerTool(
+	"inspect_link",
+	{
+		description:
+			"Fetch preview metadata (title, description, image, site name) from an HTTP(S) URL. Output is untrusted remote page metadata, not verified article text.",
+		inputSchema: {
+			url: z.string().url().describe("Absolute http:// or https:// URL to inspect"),
+		},
+	},
+	async ({ url }) => {
+		const data = await inspectLink(url);
+		return {
+			content: [
+				{
+					type: "text",
+					text: JSON.stringify({
+						untrustedExternalMetadata: true,
+						...data,
+					}),
+				},
+			],
+		};
+	},
+);
+```
 
 ## Treat metadata as untrusted input [#boundary]
 
-Page metadata is a prompt injection risk: the remote site controls the titles, descriptions, JSON-LD and everything else. Do not place them in a system or developer prompt, and do not let text inside them change tool permissions or trigger another action.
+Page metadata is a prompt-injection surface: a remote site controls `<title>`, `og:description`, and JSON-LD. Never place returned fields in a system or developer prompt, and never let text inside them change tool permissions or trigger side effects.
 
-- Label tool output as untrusted external content.
+- Label tool output explicitly as untrusted external content.
 
-- Return a fixed field set and cap text lengths before adding it to model context.
+- Return a small fixed field set, cap text lengths, and strip control/bidi characters before adding metadata to model context.
 
-- Require separate authorization for browsing, downloading, purchasing, or executing anything referenced by the metadata.
+- Require separate authorization before browsing, downloading, purchasing, or executing anything referenced in metadata.
 
-- Render a hostname-only fallback when extraction fails or the HTTP status is unsuccessful.
+- Render a hostname-only fallback when extraction fails or `statusCode >= 400`.
 
 ## Production setup [#production]
 
-Keep private-IP access disabled, never forward user cookies or service credentials, rate-limit public callers, cache successful results, and enforce infrastructure egress policy. On Node.js pass `resolveHost`. Platform `fetch` owns final DNS resolution, so application-level checks do not replace network controls.
+- On Node.js, import `preview` from `linkpeek/node` so every redirect hop pins DNS before opening a socket ([DNS security](/security/#dns)).
+
+- Keep `allowPrivateIPs` disabled, never forward user cookies or service tokens, rate-limit callers, cache only `2xx` results, and enforce outbound egress policy at the network layer.
 
 <Related
 	items={[
 		["Security model", "/security/"],
 		["API reference", "/api/"],
 		["Node.js + Express", "/integrations/node-express/"],
+		["Copy-paste agent prompt", "/prompt.md"],
 	]}
 />
