@@ -469,5 +469,26 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 		const streamed = await handle.result;
 		expect(streamed.links[0].status).toBe("reachable");
 		expect(streamed.links[0].preview?.title).toBe("Pinned OK");
+
+		// Respects caller-supplied fetchImpl override on both helpers
+		const customFetch = async () =>
+			new Response("<head><title>Custom</title></head>", {
+				headers: { "content-type": "text/html" },
+			});
+		const customChecked = await nodeCheckLinks("https://example.com/a", {
+			fetchImpl: customFetch,
+		});
+		expect(customChecked.links[0].preview?.title).toBe("Custom");
+
+		async function* customChunks() {
+			yield "https://example.com/b";
+		}
+		const customHandle = nodeCheckLinksStream(customChunks(), {
+			fetchImpl: customFetch,
+		});
+		for await (const _c of customHandle.stream) {
+			// consume
+		}
+		expect((await customHandle.result).links[0].preview?.title).toBe("Custom");
 	});
 });

@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## 3.4.1 - 2026-12-06
+
+First published release of the 3.4 features below. The `v3.4.0` tag never reached npm or JSR: its CI run failed the coverage thresholds, so the publish workflows stopped.
+
+### Fixed
+- Added tests for `linkpeek/links` edge cases (indented fences, angle-bracket and reference links, long and hex query strings, network and preview errors, aborts), custom `fetchImpl` on the `linkpeek/node` link checkers, and malformed `Link` headers, bringing coverage back above the CI thresholds.
+- `npm run quality` (and so `npm run release`) now runs the same coverage gate as CI, so a release can no longer be tagged from a commit CI will reject.
+
+No runtime code changes from 3.4.0.
+
 ## 3.4.0 - 2026-12-06
 
 ### Added

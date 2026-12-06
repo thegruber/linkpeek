@@ -18,7 +18,7 @@ current patched Node 24 release for development and npm 11.21.1, matching CI.
 The scoped `get-uri` → `basic-ftp` override supplies the patched FTP client
 until upstream updates its dependency range.
 
-2. Run the full quality gate (lint, typecheck, tests, audit, build, package checks):
+2. Run the full quality gate (lint, typecheck, tests with the CI coverage thresholds, audit, build, package checks):
 
 ```bash
 npm run quality
