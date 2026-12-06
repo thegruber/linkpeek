@@ -110,7 +110,7 @@
 	},
 	"devDependencies": {
 		"@arethetypeswrong/cli": "^0.18.5",
-		"@biomejs/biome": "^2.6.8",
+		"@biomejs/biome": "^2.6.10",
 		"@release-it/conventional-changelog": "^12.0.2",
 		"@types/node": "^22.20.5",
 		"@vitest/coverage-v8": "^5.1.0",
