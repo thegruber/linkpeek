@@ -279,6 +279,8 @@ validateUrl("http://169.254.169.254/"); // throws PRIVATE_NETWORK_BLOCKED
 
 **I got a card for a 404.** See [Errors](#errors): check `statusCode`.
 
+**Using a coding agent?** linkpeek ships an [agent skill](https://github.com/thegruber/linkpeek/blob/main/skills/linkpeek/SKILL.md) that tells Claude Code, Codex, Cursor and others when to use `linkpeek`, `linkpeek/node` or `linkpeek/links`. Install it with `npx skills add thegruber/linkpeek --skill linkpeek`, or run `npx skills sync` in a project that already depends on linkpeek.
+
 ## Contributing
 
 Questions and ideas go in [Discussions](https://github.com/thegruber/linkpeek/discussions), and bugs or wrong metadata in [issues](https://github.com/thegruber/linkpeek/issues/new/choose). Please report security problems privately through a [security advisory](https://github.com/thegruber/linkpeek/security/advisories/new). Read [CONTRIBUTING.md](https://github.com/thegruber/linkpeek/blob/main/CONTRIBUTING.md) before opening a PR. If linkpeek saved you some time, a [star](https://github.com/thegruber/linkpeek) helps other people find it.

@@ -129,6 +129,16 @@ const cleaned = rewriteLinks(fullText, summary.links);
 
 For cleaning a `PreviewResult` before placing it in model context, `sanitizeForAgent(result)` from `linkpeek/links` strips ASCII control characters, Unicode bidi overrides, zero-width characters, and Unicode Tag Block characters (`U+E0000–U+E007F`), caps field lengths, and tags the object with `untrustedExternalMetadata: true`.
 
+## Give your coding agent the skill [#skill]
+
+linkpeek ships an [agent skill](https://github.com/thegruber/linkpeek/blob/main/skills/linkpeek/SKILL.md) that tells Claude Code, Codex, Cursor and other coding agents when to use `linkpeek`, `linkpeek/node` or `linkpeek/links`, and how to map `open-graph-scraper` fields.
+
+```bash
+npx skills add thegruber/linkpeek --skill linkpeek
+```
+
+The skill is also inside the npm package, so in a project that already depends on linkpeek, `npx skills sync` links it into your agent's skills folder.
+
 ## Treat metadata as untrusted input [#boundary]
 
 Page metadata is a prompt-injection surface: a remote site controls `<title>`, `og:description`, and JSON-LD. Never place returned fields in a system or developer prompt, and never let text inside them change tool permissions or trigger side effects.
