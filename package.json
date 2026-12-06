@@ -41,6 +41,7 @@
 	"types": "./dist/index.d.ts",
 	"files": [
 		"dist",
+		"skills",
 		"CHANGELOG.md"
 	],
 	"packageManager": "npm@11.21.1",

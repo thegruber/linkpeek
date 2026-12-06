@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Added
+- The npm package now includes the agent skill at `skills/linkpeek/SKILL.md`, so `npx skills sync` can link it from `node_modules`. The README and AI agents guide show `npx skills add thegruber/linkpeek --skill linkpeek`.
+
 ## 3.4.1 - 2026-12-06
 
 First published release of the 3.4 features below. The `v3.4.0` tag never reached npm or JSR: its CI run failed the coverage thresholds, so the publish workflows stopped.
