@@ -540,10 +540,21 @@ describe("preview() call budget", () => {
 				new Response("<html><head><title>No link</title></head></html>", {
 					headers: {
 						"content-type": "text/html",
-						link: '<javascript:alert(1)>; rel="alternate"; type="text/markdown"',
+						link: 'not-a-link, </x.md>; flag; title="a \\"b\\""; rel=alternate; type=text/markdown, <broken',
 					},
 				}),
 		});
-		expect(unsafe.markdownUrl).toBeNull();
+		expect(unsafe.markdownUrl).toBe("https://example.com/x.md");
+
+		const onlyUnsafe = await preview("https://example.com/page", {
+			fetch: async () =>
+				new Response("<html><head><title>No link</title></head></html>", {
+					headers: {
+						"content-type": "text/html",
+						link: '<javascript:alert(1)>; rel="alternate"; type="text/markdown", <broken',
+					},
+				}),
+		});
+		expect(onlyUnsafe.markdownUrl).toBeNull();
 	});
 });

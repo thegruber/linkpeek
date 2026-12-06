@@ -61,6 +61,42 @@ describe("extractLinks()", () => {
 		const links = extractLinks(text);
 		expect(links.map((l) => l.url)).toEqual(["https://example.com/real"]);
 	});
+
+	it("handles indented fences, angle-bracket markdown/reference links, escaped labels, titles, and malformed syntax", () => {
+		expect(
+			extractLinks("Unclosed `backtick https://example.com/after-unclosed").map(
+				(l) => l.url,
+			),
+		).toEqual(["https://example.com/after-unclosed"]);
+
+		const text = [
+			"   ```js",
+			"https://indented-fence.example.com/ignored",
+			"   ```",
+			"[ref-angle]: <https://example.com/ref-angle>",
+			"[ref-bad]: javascript:alert(1)",
+			"[ref-empty]:",
+			'Escaped [a \\] `code` link](<https://example.com/md-angle> "escaped \\"title\\"")',
+			'[unclosed-title](https://example.com/unclosed-title "oops)',
+			"[broken paragraph",
+			"",
+			"not a link](https://example.com/bare-after)",
+			"<https://bad autolink> <mailto:x@y.com>",
+			"Balanced (https://example.com/wiki_(a)) and unbalanced https://example.com/x)",
+			"Invalid http://:bad-host",
+		].join("\n");
+
+		const links = extractLinks(text);
+		expect(links.map((l) => [l.kind, l.url])).toEqual([
+			["reference", "https://example.com/ref-angle"],
+			["markdown", "https://example.com/md-angle"],
+			["bare", "https://example.com/unclosed-title"],
+			["bare", "https://example.com/bare-after"],
+			["bare", "https://bad"],
+			["bare", "https://example.com/wiki_(a)"],
+			["bare", "https://example.com/x"],
+		]);
+	});
 });
 
 describe("checkLinks() provenance & anti-exfiltration", () => {
@@ -185,21 +221,99 @@ describe("checkLinks() provenance & anti-exfiltration", () => {
 		const res = await checkLinks(
 			[
 				"https://docs.example.com/guide",
+				"https://example.com/root",
 				"https://other.example.org/page",
 				"http://169.254.169.254/latest/meta-data/",
 			].join("\n"),
 			{
-				allowedHosts: ["docs.example.com"],
+				allowedHosts: [".example.com"],
 				fetchImpl: fetchMock,
 			},
 		);
 
-		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(res.links.map((l) => [l.status, l.errorCode])).toEqual([
+			["reachable", null],
 			["reachable", null],
 			["blocked", "DISALLOWED_HOST"],
 			["blocked", "PRIVATE_NETWORK_BLOCKED"],
 		]);
+	});
+
+	it("catches long query strings, hex blobs, and handles preview/network errors and aborts", async () => {
+		const longQuery = `https://attacker.example/q?a=${"x".repeat(210)}`;
+		const hexBlob =
+			"https://attacker.example/h?id=0123456789abcdef0123456789abcdef";
+		const proseQuery =
+			"https://example.com/search?q=how%20to%20build%20fast%20link%20previews%20in%20typescript";
+		const trailingSlashCited = "http://example.com:80/docs/";
+
+		const fetchMock = vi.fn(async (input: string | URL | Request) => {
+			const url = String(input);
+			if (url.includes("/redirect-private")) {
+				return new Response(null, {
+					status: 302,
+					headers: { location: "http://127.0.0.1/secret" },
+				});
+			}
+			if (url.includes("/timeout")) {
+				throw new Error("network boom");
+			}
+			return htmlResponse("<head><title>OK</title></head>");
+		});
+
+		const res = await checkLinks(
+			[
+				longQuery,
+				hexBlob,
+				proseQuery,
+				trailingSlashCited,
+				"https://example.com/redirect-private",
+				"https://example.com/timeout",
+				"not-a-valid-url",
+			],
+			{
+				sources: ["http://example.com/docs", "not-a-source", "ftp://ignored"],
+				fetchImpl: fetchMock,
+			},
+		);
+
+		expect(res.links.map((l) => [l.status, l.errorCode])).toEqual([
+			["blocked", "SUSPECTED_EXFILTRATION"],
+			["blocked", "SUSPECTED_EXFILTRATION"],
+			["reachable", null],
+			["cited", null],
+			["blocked", "PRIVATE_NETWORK_BLOCKED"],
+			["unverifiable", "FETCH_FAILED"],
+			["blocked", "INVALID_URL"],
+		]);
+
+		// Custom previewFn throwing raw ENOTFOUND and generic error
+		const rawErrs = await checkLinks(
+			["https://a.example.com/1", "https://b.example.com/2"],
+			{
+				previewFn: async (url) => {
+					if (url.endsWith("/1")) {
+						throw new Error("lookup ENOTFOUND a.example.com");
+					}
+					throw new Error("unexpected failure");
+				},
+			},
+		);
+		expect(rawErrs.links.map((l) => l.status)).toEqual([
+			"dead",
+			"unverifiable",
+		]);
+
+		// Caller AbortSignal rethrows
+		const ac = new AbortController();
+		ac.abort(new Error("user cancelled"));
+		await expect(
+			checkLinks(["https://example.com/abort"], {
+				signal: ac.signal,
+				fetchImpl: fetchMock,
+			}),
+		).rejects.toThrow("user cancelled");
 	});
 });
 
@@ -443,12 +557,63 @@ describe("checkLinksStream()", () => {
 			["https://example.com/1", "reachable"],
 		]);
 	});
+
+	it("supports reader-only streams and propagates upstream stream errors", async () => {
+		const fetchMock = vi.fn(async () =>
+			htmlResponse("<head><title>Reader</title></head>", 200),
+		);
+		const chunks = ["Look at <https://example.com/reader>."];
+		let released = false;
+		const readerOnlyStream = {
+			getReader() {
+				let idx = 0;
+				return {
+					async read() {
+						if (idx < chunks.length) {
+							return { done: false as const, value: chunks[idx++] };
+						}
+						return { done: true as const, value: undefined };
+					},
+					releaseLock() {
+						released = true;
+					},
+				};
+			},
+		} as unknown as ReadableStream<string>;
+
+		const ok = checkLinksStream(readerOnlyStream, { fetchImpl: fetchMock });
+		let out = "";
+		for await (const c of ok.stream) out += c;
+		expect(out).toBe("Look at <https://example.com/reader>.");
+		expect(released).toBe(true);
+		expect((await ok.result).summary.reachable).toBe(1);
+
+		async function* failingStream() {
+			yield "Start ";
+			throw new Error("stream exploded");
+		}
+		const broken = checkLinksStream(failingStream(), { fetchImpl: fetchMock });
+		// Attach rejection handler before iterating to avoid unhandled rejection
+		const resultRejection = broken.result.catch((e) => e);
+		await expect(async () => {
+			for await (const _c of broken.stream) {
+				// consume
+			}
+		}).rejects.toThrow("stream exploded");
+		expect((await resultRejection).message).toBe("stream exploded");
+	});
 });
 
 describe("rewriteLinks()", () => {
-	it("downgrades dead markdown links to plain text while keeping reachable, unverifiable, and code blocks intact", async () => {
+	it("downgrades dead markdown, bare, autolink, and reference links while keeping code blocks intact", async () => {
+		expect(rewriteLinks("Plain text with no links.", [])).toBe(
+			"Plain text with no links.",
+		);
+
 		const text = [
 			"Read [Good](https://example.com/ok), [WAF](https://example.com/waf), [Dead](https://example.com/404), and [Soft](https://example.com/soft).",
+			"Bare: https://example.com/404 and <https://example.com/404>",
+			"[ref]: https://example.com/404",
 			"`[Code](https://example.com/404)`",
 		].join("\n");
 
@@ -495,10 +660,14 @@ describe("rewriteLinks()", () => {
 			},
 		];
 
-		const rewritten = rewriteLinks(text, results);
+		const rewritten = rewriteLinks(text, results, {
+			bareReplacement: "[removed]",
+		});
 		expect(rewritten).toBe(
 			[
 				"Read [Good](https://example.com/ok), [WAF](https://example.com/waf), Dead, and Soft.",
+				"Bare: [removed] and [removed]",
+				"",
 				"`[Code](https://example.com/404)`",
 			].join("\n"),
 		);
@@ -506,14 +675,14 @@ describe("rewriteLinks()", () => {
 });
 
 describe("sanitizeForAgent()", () => {
-	it("strips invisible unicode tag chars, bidi overrides, control chars, and caps lengths", () => {
+	it("strips invisible unicode tag chars, bidi overrides, control chars, caps lengths, and flags punycode", () => {
 		const hostile =
 			`Hello\u0007\u202EWorld${String.fromCodePoint(0xe0049, 0xe0067, 0xe006e)}\u200B ` +
 			"x".repeat(300);
 
 		const safe = sanitizeForAgent(
 			{
-				url: "https://example.com/page",
+				url: "https://xn--pple-43d.com/page",
 				statusCode: 200,
 				title: hostile,
 				description: "Desc\u202A\u0000 text",
@@ -521,10 +690,10 @@ describe("sanitizeForAgent()", () => {
 				imageAlt: null,
 				imageWidth: null,
 				imageHeight: null,
-				siteName: "Example",
+				siteName: "\u200B\u0007",
 				favicon: "https://example.com/favicon.ico",
 				mediaType: "article",
-				canonicalUrl: "https://example.com/page",
+				canonicalUrl: "https://xn--pple-43d.com/page",
 				author: null,
 				locale: null,
 				lang: "en",
@@ -549,7 +718,10 @@ describe("sanitizeForAgent()", () => {
 		expect(safe.untrustedExternalMetadata).toBe(true);
 		expect(safe.title).toBe(`HelloWorld ${"x".repeat(29)}`);
 		expect(safe.description).toBe("Desc text");
+		expect(safe.siteName).toBeNull();
 		expect(safe.markdownUrl).toBe("https://example.com/page.md");
-		expect(safe.signals).toContain("invisible-unicode");
+		expect(safe.signals).toEqual(
+			expect.arrayContaining(["invisible-unicode", "punycode-host"]),
+		);
 	});
 });
