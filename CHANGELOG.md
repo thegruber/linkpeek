@@ -2,10 +2,10 @@
 
 All notable changes to this project are documented here.
 
-## 3.3.0 - 2026-12-05
+## 3.3.0 - 2026-12-06
 
 ### Added
-- `linkpeek/node` subpath export with `createPinnedFetch()`: a zero-dependency Node.js `fetch` implementation built on `node:http`, `node:https`, `node:dns/promises` and `node:zlib` that resolves each hop once, rejects private/internal IPs before opening a socket, and pins the connection to the validated address — closing the DNS-rebinding window while preserving TLS SNI and the `Host` header.
+- `linkpeek/node` subpath export with DNS-pinned `preview()` and `createPinnedFetch()`: built purely on Node.js built-ins (`node:http`, `node:https`, `node:dns/promises`, `node:zlib`) with zero extra dependencies. Resolves each hop once, rejects private/internal IPs before opening a socket, pins the connection to the validated address (closing DNS rebinding while preserving TLS SNI and the `Host` header), handles stacked `gzip`/`deflate`/`br` encodings with pull-based backpressure, and shares the same `LinkpeekError` class identity as `linkpeek`.
 
 ## 3.2.1 - 2026-11-25
 

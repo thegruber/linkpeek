@@ -134,6 +134,24 @@ isPrivateHost("metadata.google.internal"); // true
 validateUrl("http://169.254.169.254/"); // throws PRIVATE_NETWORK_BLOCKED
 ```
 
+## Node.js DNS-pinned entry point [#node]
+
+The `linkpeek/node` subpath exports a drop-in `preview(url, options?)` and `createPinnedFetch(options?)` built purely on Node.js built-ins (`node:http`, `node:https`, `node:dns/promises`, `node:zlib`) with zero extra dependencies.
+
+Every hop resolves DNS once, rejects private/internal answers before opening a socket, and connects directly to the validated IP while keeping TLS SNI and the `Host` header intact — closing the DNS-rebinding window. Thrown errors share the exact same `LinkpeekError` class as the root `linkpeek` export.
+
+```ts
+import { LinkpeekError } from "linkpeek";
+import { createPinnedFetch, preview } from "linkpeek/node";
+
+// Drop-in Node.js preview() with DNS pinning on every hop
+const card = await preview("https://example.com");
+
+// Or build a reusable pinned fetch with a custom resolver (e.g. tests)
+const pinnedFetch = createPinnedFetch({ allowPrivateIPs: false });
+const custom = await preview("https://example.com", { fetch: pinnedFetch });
+```
+
 ## TypeScript and CommonJS [#types]
 
 The root export includes `PreviewOptions`, `PreviewResult` and `LinkpeekErrorCode` types. Requires Node.js 22.12+; ESM and CommonJS each have their own declarations.

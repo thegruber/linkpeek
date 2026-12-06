@@ -87,7 +87,7 @@ Most metadata lives in the `<head>`. The default preset stops reading there and 
 
 ## Security and limitations [#boundaries]
 
-linkpeek checks every redirect target and blocks private and other non-global IP literals by default. Hostnames are resolved by the runtime's `fetch`, so on Node.js pass `resolveHost` to check the DNS answers on every hop, and put outbound network controls in front of a public endpoint. Never forward caller credentials to arbitrary URLs. Read the [security model](/security/) before you expose an endpoint.
+linkpeek checks every redirect target and blocks private and other non-global IP literals by default. On Node.js, import `preview` from `linkpeek/node` to pin every hop's socket to its validated DNS answer (closing DNS rebinding with no extra dependencies). On edge runtimes without `node:http`, keep using the root `linkpeek` import and pair it with outbound network controls. Never forward caller credentials to arbitrary URLs. Read the [security model](/security/) before you expose an endpoint.
 
 linkpeek doesn't run page JavaScript, extract full articles or fetch oEmbed payloads. [Troubleshooting](/guides/troubleshooting/) covers missing metadata and HTTP errors, and the [library comparison](/guides/link-preview-library-comparison/) points to packages that do those other jobs.
 

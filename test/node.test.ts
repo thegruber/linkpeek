@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LinkpeekError, preview } from "../src/index.js";
-import { createPinnedFetch } from "../src/node.js";
+import { createPinnedFetch, preview as nodePreview } from "../src/node.js";
 
 describe("createPinnedFetch (linkpeek/node)", () => {
 	let server: http.Server;
@@ -76,6 +76,44 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 			if (req.url === "/stream-slow") {
 				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
 				res.write("<html><head><title>Partial");
+				return;
+			}
+			if (req.url === "/stacked-encoding") {
+				const gz = gzipSync(
+					Buffer.from(
+						"<html><head><title>Stacked OK</title></head><body>Hi</body></html>",
+					),
+				);
+				const stacked = brotliCompressSync(gz);
+				res.writeHead(200, {
+					"content-type": "text/html; charset=utf-8",
+					"content-encoding": "gzip, br",
+				});
+				res.end(stacked);
+				return;
+			}
+			if (req.url === "/echo-req") {
+				res.writeHead(200, {
+					"content-type": "text/plain",
+					"x-seen-method": req.method ?? "",
+					"x-seen-custom": String(req.headers["x-custom-test"] ?? ""),
+				});
+				res.end(req.method === "HEAD" ? undefined : "ok");
+				return;
+			}
+			if (req.url === "/premature-close") {
+				res.writeHead(200, {
+					"content-type": "text/html; charset=utf-8",
+					"content-length": "5000",
+				});
+				res.write("<html><head><title>Half");
+				setTimeout(() => res.socket?.destroy(), 20);
+				return;
+			}
+			if (req.url === "/large-body") {
+				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+				res.write("<html><head><title>Large Head</title></head><body>");
+				res.end("x".repeat(250_000));
 				return;
 			}
 			if (req.url === "/redirect") {
@@ -342,5 +380,64 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 		).rejects.toMatchObject({
 			code: "FETCH_FAILED",
 		});
+	});
+
+	it("exports a DNS-pinned preview() directly from linkpeek/node", async () => {
+		// Blocks private IPs by default
+		await expect(
+			nodePreview(`http://localhost:${port}/page`),
+		).rejects.toMatchObject({
+			code: "PRIVATE_NETWORK_BLOCKED",
+		});
+
+		// Automatically propagates allowPrivateIPs to the pinned fetch
+		const result = await nodePreview(`http://localhost:${port}/page`, {
+			allowPrivateIPs: true,
+		});
+		expect(result.statusCode).toBe(200);
+		expect(result.title).toBe("Pinned OK");
+	});
+
+	it("preserves Request method and headers, decodes stacked encodings, handles premature close and large bodies", async () => {
+		const pinnedFetch = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+		});
+
+		// Request object method & headers preserved when init is omitted
+		const req = new Request(`http://pinned.test:${port}/echo-req`, {
+			method: "HEAD",
+			headers: { "x-custom-test": "hello-req" },
+		});
+		const headRes = await pinnedFetch(req);
+		expect(headRes.headers.get("x-seen-method")).toBe("HEAD");
+		expect(headRes.headers.get("x-seen-custom")).toBe("hello-req");
+		expect(headRes.body).toBeNull();
+
+		// Stacked content-encoding: gzip, br (decoded in reverse order: br -> gzip)
+		const stackedResult = await preview(
+			`http://pinned.test:${port}/stacked-encoding`,
+			{ allowPrivateIPs: true, fetch: pinnedFetch },
+		);
+		expect(stackedResult.title).toBe("Stacked OK");
+
+		// Premature TCP socket close rejects cleanly rather than hanging
+		await expect(
+			preview(`http://pinned.test:${port}/premature-close`, {
+				allowPrivateIPs: true,
+				fetch: pinnedFetch,
+				timeout: 2_000,
+			}),
+		).rejects.toMatchObject({
+			code: "FETCH_FAILED",
+		});
+
+		// Large body stops after </head> with pull-based backpressure
+		const largeResult = await preview(`http://pinned.test:${port}/large-body`, {
+			allowPrivateIPs: true,
+			fetch: pinnedFetch,
+		});
+		expect(largeResult.title).toBe("Large Head");
+		expect(largeResult.truncated).toBe(false);
 	});
 });

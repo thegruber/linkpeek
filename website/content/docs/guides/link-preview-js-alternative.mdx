@@ -16,7 +16,7 @@ link-preview-js 6 refuses private addresses entirely, so it cannot reach a local
 ## Choose link-preview-js when [#choose-link-preview-js]
 
 - You start from free text and need the first URL in it detected for you.
-- You need the strictest built-in SSRF defense on Node.js: version 6 resolves every hostname and redirect hop with `dns.lookup` and pins the connection to the checked addresses, which defeats DNS rebinding. linkpeek checks DNS answers on every hop only when you pass `resolveHost`, and does not pin the connection.
+- You want DNS-pinned SSRF checks on the root entry point by default: version 6 resolves every hostname and redirect hop with `dns.lookup` and pins the connection to the checked addresses on Node.js. With linkpeek, DNS pinning on Node.js lives in the `linkpeek/node` entry point (`import { preview } from "linkpeek/node"`) so the root `linkpeek` export stays edge-compatible.
 
 ## Choose linkpeek when [#choose-linkpeek]
 

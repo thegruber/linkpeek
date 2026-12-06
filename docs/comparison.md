@@ -66,7 +66,7 @@ Honest reading: unfurl.js is faster than linkpeek on every small fixture on this
 
 - `open-graph-scraper` 6.13.0 (2026-10-29) limits requests to HTTP(S) destinations whose **resolved** IP addresses are public, checks redirect destinations before requesting them, and ignores custom Undici dispatchers ([README](https://github.com/jshemas/openGraphScraper#readme)).
 - `link-preview-js` 6.0.0 (2026-11-10) resolves every hostname, including each redirect hop, with `dns.lookup`, rejects private results, and pins the connection to the checked addresses through an Undici dispatcher to defeat DNS rebinding. `resolveDNSHost: false` disables resolution ([README](https://github.com/OP-Engineering/link-preview-js#readme)).
-- linkpeek 3.0.0 validates hostnames and literal IPs on the initial URL and every redirect. By default it does not resolve DNS; the opt-in `resolveHost` option checks each hop's DNS answers for private addresses but does not pin the connection, because platform `fetch` resolves the name again. So linkpeek's defaults are **weaker for hostnames that resolve to private addresses** than both releases above, and even with `resolveHost` it is weaker than link-preview-js 6's pinning on Node.js. Do not describe linkpeek as safer than either.
+- linkpeek validates hostnames and literal IPs on the initial URL and every redirect. The universal root export (`linkpeek`) uses platform `fetch` and does not resolve DNS by default (the opt-in `resolveHost` checks each hop's DNS answers without pinning). Since `3.3.0`, Node.js users can import `preview` (or `createPinnedFetch`) from `linkpeek/node` to resolve each hop once, reject private answers, and pin the socket to the validated IP with no extra dependencies. Keep the root export vs. `linkpeek/node` distinction clear in any security comparison.
 
 ## Measured install footprint (2026-08-26)
 
@@ -176,7 +176,7 @@ Verify each claim against the source before citing it in marketing material. Thi
 - `open-graph-scraper`: the full package is Node-oriented; maintainers point edge/parse-only consumers to `open-graph-scraper-lite` in issues [#203](https://github.com/jshemas/openGraphScraper/issues/203) and [#252](https://github.com/jshemas/openGraphScraper/issues/252).
 - `url-metadata`: uses `node-fetch` and Node HTTP plumbing. Issue [#103](https://github.com/laurengarcia/url-metadata/issues/103) was fixed in 5.2.2; [#92](https://github.com/laurengarcia/url-metadata/issues/92) documents a narrower Node-stream compatibility problem and does not prove failure in every edge runtime.
 - `metascraper`: actively maintained (Microlink); browser/edge described as "not oriented for that" ([#746](https://github.com/microlinkhq/metascraper/issues/746)).
-- linkpeek's own documented limit: platform `fetch` owns final DNS resolution, so DNS-rebinding protection varies by runtime (see SECURITY.md); the opt-in `resolveHost` checks answers on every hop but does not pin. State this limit in any security-focused comparison. link-preview-js 6 pins addresses on Node.js; the other packages have similar or larger gaps.
+- linkpeek's own documented limit: the universal `linkpeek` export relies on platform `fetch` for DNS resolution, so DNS-rebinding protection varies by runtime (see SECURITY.md); on Node.js, `linkpeek/node` closes the rebinding window by pinning every hop's socket to its validated DNS answer. State both honestly in any security-focused comparison.
 
 ## Claim Policy
 

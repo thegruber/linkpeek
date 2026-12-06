@@ -31,7 +31,15 @@ Never attach user cookies, authorization headers, cloud tokens or internal servi
 
 ## DNS resolution and rebinding [#dns]
 
-The core `linkpeek` entry point uses platform `fetch`, which resolves hostnames itself and does not pin addresses. On Node.js, import `createPinnedFetch` from `linkpeek/node` to close the DNS-rebinding window with no extra dependencies: it resolves each hop once via `node:dns/promises`, blocks any private answer before opening a socket, and connects directly to the validated IP while preserving TLS SNI and the `Host` header.
+The core `linkpeek` entry point uses platform `fetch`, which resolves hostnames itself and does not pin addresses. On Node.js, import `preview` from `linkpeek/node` to close the DNS-rebinding window with no extra dependencies: it resolves each hop once via `node:dns/promises`, blocks any private answer before opening a socket, and connects directly to the validated IP while preserving TLS SNI and the `Host` header.
+
+```ts
+import { preview } from "linkpeek/node";
+
+const card = await preview(url);
+```
+
+Need a custom DNS resolver or want to pass the pinned `fetch` into your own wrapper? Use `createPinnedFetch()` from `linkpeek/node`:
 
 ```ts
 import { preview } from "linkpeek";
@@ -73,7 +81,7 @@ For hostile public input, add outbound firewall or platform egress policy so the
 
 - Keep `allowPrivateIPs` false.
 
-- On Node.js, pass a `resolveHost` lookup.
+- On Node.js, import `preview` from `linkpeek/node` (DNS-pinned) or pass `resolveHost`.
 
 - Rate-limit public endpoints and cap concurrency.
 
