@@ -116,7 +116,7 @@ const cleaned = rewriteLinks(fullText, summary.links);
 
 ## Pattern 4: Give a model a link-metadata tool (Vercel AI SDK, Anthropic, OpenAI)
 
-Keep `url` the only tool input and return `sanitizeForAgent(result)`. Never let the model set `allowPrivateIPs`, headers or cookies.
+Keep `url` the only tool input and return `sanitizeForAgent(result)`. Never let the model set `allowPrivateIPs`, headers or cookies. `preview()` blocks private addresses but not exfiltration to public hosts (`https://attacker.tld/?d=<secret>`): when the agent holds secrets, only fetch user-supplied or retrieved URLs, or check model-chosen URLs with `checkLinks()` and `sources` first.
 
 ```ts
 import { jsonSchema, tool } from "ai";

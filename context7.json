@@ -43,6 +43,6 @@
 		"Keep checkLinks' default uncitedQueryPolicy \"guard\": it blocks uncited URLs with secret-shaped query strings or path segments (SUSPECTED_EXFILTRATION) before a request leaves your server.",
 		"Treat checkLinks status \"unverifiable\" (403, 429, 5xx, timeouts) as unknown, not dead; use rewriteLinks() to unlink only \"dead\" and \"soft-404\" links.",
 		"Coding agents can install the linkpeek skill with npx skills add thegruber/linkpeek --skill linkpeek.",
-		"When exposing preview() as an LLM tool (Vercel AI SDK tool(), Anthropic tools, OpenAI functions, MCP), make url the only input, import preview from linkpeek/node, and return sanitizeForAgent(result); never let the model set allowPrivateIPs, headers or cookies."
+		"When exposing preview() as an LLM tool (Vercel AI SDK tool(), Anthropic tools, OpenAI functions, MCP), make url the only input, import preview from linkpeek/node, and return sanitizeForAgent(result); never let the model set allowPrivateIPs, headers or cookies. preview() does not stop exfiltration to public hosts, so agents holding secrets should only fetch user-supplied or retrieved URLs, or check model-chosen URLs with checkLinks() and sources first."
 	]
 }
