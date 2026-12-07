@@ -16,7 +16,7 @@ interface Card extends CheckInput {
 type State =
 	| { kind: "example"; index: number }
 	| { kind: "loading"; url: string }
-	| { kind: "error"; message: string }
+	| { kind: "error"; message: string; url?: string }
 	| { kind: "result"; card: Card; ms: number; waitMs: number; age: number };
 
 const ROTATE_MS = 6000;
@@ -77,10 +77,8 @@ export function HeroDemo({
 		// The URL in the field changes with the card: bridge it the same way.
 		if (rotated && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
 			field.current?.animate(
-				[
-					{ opacity: 0, filter: "blur(2px)" },
-					{ opacity: 1, filter: "none" },
-				],
+				// Opacity only: this is the field the visitor is about to type in.
+				[{ opacity: 0 }, { opacity: 1 }],
 				{ duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
 			);
 		}
@@ -99,7 +97,9 @@ export function HeroDemo({
 	const card: Card | undefined =
 		state.kind === "result"
 			? state.card
-			: state.kind === "loading"
+			: // While loading, and after an error, the last card stays in place
+				// (dimmed), so the hero keeps its height.
+				state.kind === "loading" || state.kind === "error"
 				? lastCard.current
 				: example;
 	lastCard.current = card;
@@ -116,6 +116,7 @@ export function HeroDemo({
 			: (card?.url.replace(/^https?:\/\//, "").replace(/\/$/, "") ?? ""));
 
 	async function submit(value: string) {
+		if (state.kind === "loading") return;
 		touched.current = true;
 		const url = /^https?:\/\//i.test(value.trim())
 			? value.trim()
@@ -129,6 +130,7 @@ export function HeroDemo({
 			if (response.status === 429) {
 				setState({
 					kind: "error",
+					url,
 					message: "Too many previews. Try again in a minute.",
 				});
 				return;
@@ -137,6 +139,7 @@ export function HeroDemo({
 			if (!response.ok) {
 				setState({
 					kind: "error",
+					url,
 					message: data?.message ?? "This URL could not be previewed.",
 				});
 				return;
@@ -167,6 +170,7 @@ export function HeroDemo({
 		} catch {
 			setState({
 				kind: "error",
+				url,
 				message: "The preview service could not be reached.",
 			});
 		}
@@ -224,8 +228,8 @@ export function HeroDemo({
 					/>
 					<button
 						type="submit"
-						disabled={state.kind === "loading"}
-						className="press group flex min-h-14 items-center justify-between gap-3 bg-mark px-5 font-mono text-[0.72rem] text-ink uppercase tracking-[0.06em] transition-[background-color,color,transform,opacity] hover:bg-ink hover:text-white disabled:opacity-60 lg:w-40"
+						aria-disabled={state.kind === "loading"}
+						className="press group flex min-h-14 items-center justify-between gap-3 bg-mark px-5 font-mono text-[0.72rem] text-ink uppercase tracking-[0.06em] transition-[background-color,color,transform,opacity] hover:bg-ink hover:text-white aria-disabled:opacity-60 lg:w-40"
 					>
 						Preview
 						<svg
@@ -250,7 +254,7 @@ export function HeroDemo({
 							key={card.url}
 							href={card.url}
 							rel="nofollow noopener noreferrer ugc"
-							className={`${entrance.current.name} grid border border-ink bg-fd-background transition-opacity sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${state.kind === "loading" ? "opacity-40" : ""}`}
+							className={`${entrance.current.name} grid border border-ink bg-fd-background transition-opacity sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${state.kind === "loading" || state.kind === "error" ? "opacity-40" : ""}`}
 						>
 							{card.image && (
 								<FadeImage
@@ -278,7 +282,13 @@ export function HeroDemo({
 							</span>
 						</a>
 					) : null}
-					{card && <Checks key={`checks:${card.url}`} card={card} />}
+					{card && (
+						<Checks
+							key={`checks:${card.url}`}
+							card={card}
+							dim={state.kind === "loading" || state.kind === "error"}
+						/>
+					)}
 					{!card && (
 						<div className="swap grid aspect-[1200/630] place-items-center border border-rule border-dashed text-fd-muted-foreground text-sm">
 							The preview card appears here.
@@ -352,8 +362,14 @@ export function HeroDemo({
 			</div>
 			<CodeCell
 				className={codeClassName}
-				url={state.kind === "loading" ? state.url : card?.url}
-				card={state.kind === "loading" ? undefined : card}
+				url={
+					state.kind === "loading" || state.kind === "error"
+						? (state.url ?? card?.url)
+						: card?.url
+				}
+				card={
+					state.kind === "loading" || state.kind === "error" ? undefined : card
+				}
 				error={state.kind === "error" ? state.message : undefined}
 			/>
 		</>
@@ -424,7 +440,7 @@ function CodeCell({
 						<span
 							// biome-ignore lint/suspicious/noArrayIndexKey: fixed three-line slot
 							key={index}
-							className="block truncate"
+							className="block min-h-[1.7em] truncate"
 						>
 							{line}
 						</span>
@@ -437,11 +453,13 @@ function CodeCell({
 
 // What linkpeek found, as plain presence checks on the fields Slack, X,
 // iMessage and LinkedIn read to draw the card.
-function Checks({ card }: { card: CheckInput }) {
+function Checks({ card, dim }: { card: CheckInput; dim: boolean }) {
 	const checks = previewChecks(card);
 	const found = checks.filter((check) => check.ok).length;
 	return (
-		<div className="border border-ink font-mono text-[0.7rem]">
+		<div
+			className={`border border-ink font-mono text-[0.7rem] transition-opacity ${dim ? "opacity-40" : ""}`}
+		>
 			<p className="flex items-center justify-between gap-3 border-ink border-b px-3 py-2">
 				<span className="uppercase tracking-[0.06em]">Preview tags</span>
 				<Swap order={1}>
