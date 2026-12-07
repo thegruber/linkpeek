@@ -129,7 +129,8 @@ for (const file of readdirSync(distDir).filter((f) => f.endsWith(".cjs"))) {
 
 // The `linkpeek` bin runs from the built file, not from src/.
 const { execFileSync, spawnSync } = await import("node:child_process");
-const cli = new URL("../dist/cli.js", import.meta.url).pathname;
+const { fileURLToPath } = await import("node:url");
+const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 const pkg = JSON.parse(
 	readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 );
