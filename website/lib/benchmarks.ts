@@ -73,8 +73,8 @@ export function chart(kind: ChartKind): Chart {
 				: `Small pages (${smallRange})`,
 		subtitle:
 			kind === "large"
-				? "Median milliseconds per end-to-end preview. Shorter is faster."
-				: `Mean of the medians for ${small.length} fixtures. Shorter is faster.`,
+				? `Local server, ${benchmarkDate}, linkpeek ${versions[SELF]}. Median per preview; shorter is faster.`
+				: `Local server, ${benchmarkDate}. Mean of the medians for ${small.length} fixtures; shorter is faster.`,
 		unit: "Median",
 		rows: sorted(
 			names.map((name) => ({
@@ -164,7 +164,7 @@ export function tiles(): Tile[] {
 			...(speed > 1
 				? { figure: Number(speed.toFixed(1)), decimals: 1, suffix: "×" }
 				: { figure: Number(own.toFixed(2)), decimals: 2, suffix: " ms" }),
-			label: `Faster than ${nextName} on a ${page} page`,
+			label: `Faster than ${nextName}, the next-fastest package, on a ${page} page`,
 			href: "/benchmarks/#large-page",
 			bars: [
 				{ name: SELF, value: own, label: formatMs(own) },
@@ -179,7 +179,7 @@ export function tiles(): Tile[] {
 						decimals: 1,
 						suffix: " MB",
 					}),
-			label: `Smaller install than ${nextInstall.name}`,
+			label: `Smaller install than ${nextInstall.name}, the next-smallest`,
 			href: "/benchmarks/#size",
 			bars: [
 				{
@@ -217,10 +217,10 @@ export function tiles(): Tile[] {
 			figure: 30,
 			decimals: 0,
 			suffix: " kB",
-			label: "The most it keeps of a response by default",
+			label: "The most it reads of a page by default",
 			href: "/api/#presets",
 			bars: [
-				{ name: "kept", value: 30_000, label: "30 kB" },
+				{ name: "read", value: 30_000, label: "30 kB" },
 				{
 					name: `${page} page`,
 					value: largePage.bytes,

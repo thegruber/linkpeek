@@ -1,8 +1,8 @@
 import { preview, validateUrl } from "linkpeek";
 
-// Real previews for the homepage strip, fetched by the published package when
+// Real previews for the homepage demo and diagram, fetched by the published package when
 // the site is built. Sites that time out or lack a title and image are left
-// out, so a flaky network shortens the strip instead of breaking the build.
+// out, so a flaky network shortens the list instead of breaking the build.
 const SITES = [
 	"https://github.com",
 	"https://nodejs.org/en",
@@ -30,7 +30,16 @@ export interface ShowcaseCard {
 	/** Bytes up to and including </head>, and of the whole HTML document. */
 	headBytes: number;
 	pageBytes: number;
+	/**
+	 * What linkpeek read: the head, or the default limit when the head is
+	 * longer than that (then `truncated` is true).
+	 */
+	readBytes: number;
+	truncated: boolean;
 }
+
+/** The default `maxBytes`: the most linkpeek keeps of a response. */
+const LIMIT = 30_000;
 
 let cached: Promise<ShowcaseCard[]> | undefined;
 
@@ -66,6 +75,8 @@ export function showcase(): Promise<ShowcaseCard[]> {
 					twitterCard: result.twitterCard,
 					favicon: result.favicon,
 					...sizes,
+					readBytes: Math.min(sizes.headBytes, LIMIT),
+					truncated: result.truncated || sizes.headBytes > LIMIT,
 				};
 			} catch {
 				return null;

@@ -4,8 +4,10 @@ import { useRef, useState } from "react";
 export function InstallCommand({
 	command = "npm install linkpeek",
 	tone = "plain",
+	label = "Copy install command",
 }: {
 	command?: string;
+	label?: string;
 	tone?: "plain" | "dark" | "block";
 }) {
 	const [copied, setCopied] = useState(false);
@@ -21,7 +23,7 @@ export function InstallCommand({
 			>
 				$
 			</span>
-			<code className="flex min-w-0 flex-1 items-center px-3 py-3 [overflow-wrap:anywhere] xl:whitespace-nowrap">
+			<code className="flex min-w-0 flex-1 items-center overflow-x-auto whitespace-nowrap px-3 py-3 [scrollbar-width:none]">
 				{command}
 			</code>
 			<button
@@ -36,7 +38,7 @@ export function InstallCommand({
 						setCopied(false);
 					}
 				}}
-				aria-label={copied ? "Copied" : "Copy install command"}
+				aria-label={copied ? "Copied" : label}
 				className={`press relative grid min-w-[5.5rem] place-items-center border-l px-4 font-mono text-xs transition-[background-color,color,transform] ${signal ? "border-white/40 hover:bg-white hover:text-signal-text" : "border-rule text-fd-muted-foreground hover:bg-fd-foreground hover:text-fd-background"}`}
 			>
 				{/* Both labels share one cell; a short blur bridges the swap. */}

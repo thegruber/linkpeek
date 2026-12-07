@@ -185,7 +185,9 @@ export function HeroDemo({
 					? // The site's answer time is not linkpeek's: show the two apart.
 						`${state.age < 120 ? "Live" : `Cached ${ago(state.age)}`} · site ${state.waitMs} ms · reading head ${Math.max(0, state.ms - state.waitMs)} ms`
 					: example
-						? `Read ${kb(example.headBytes)} of ${kb(example.pageBytes)}, then stopped`
+						? example.truncated
+							? `Read the first ${kb(example.readBytes)} of ${kb(example.pageBytes)}, then stopped`
+							: `Read ${kb(example.readBytes)} of ${kb(example.pageBytes)}, then stopped`
 						: "";
 
 	return (

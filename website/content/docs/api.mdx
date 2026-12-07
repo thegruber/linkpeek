@@ -137,7 +137,7 @@ validateUrl("http://169.254.169.254/"); // throws PRIVATE_NETWORK_BLOCKED
 
 ## Node.js DNS-pinned entry point [#node]
 
-The `linkpeek/node` subpath exports a drop-in `preview(url, options?)` and `createPinnedFetch(options?)` built purely on Node.js built-ins (`node:http`, `node:https`, `node:dns/promises`, `node:zlib`) with zero extra dependencies.
+The `linkpeek/node` subpath exports a drop-in `preview(url, options?)`, DNS-pinned `checkLinks()` and `checkLinksStream()` (see [below](#links)), and `createPinnedFetch(options?)`, built purely on Node.js built-ins (`node:http`, `node:https`, `node:dns/promises`, `node:zlib`) with zero extra dependencies.
 
 Every hop resolves DNS once, rejects private/internal answers before opening a socket, and connects directly to the validated IP while keeping TLS SNI and the `Host` header intact — closing the DNS-rebinding window. Thrown errors share the exact same `LinkpeekError` class as the root `linkpeek` export.
 
@@ -152,6 +152,56 @@ const card = await preview("https://example.com");
 const pinnedFetch = createPinnedFetch({ allowPrivateIPs: false });
 const custom = await preview("https://example.com", { fetch: pinnedFetch });
 ```
+
+## Link checks [#links]
+
+The `linkpeek/links` subpath checks the links in text a model wrote or in your docs. It runs on any runtime with `fetch`; on Node.js, import `checkLinks` and `checkLinksStream` from `linkpeek/node` instead to get DNS pinning. The [AI agents guide](/integrations/ai-agents/#verify-links) shows them in use.
+
+| Function | What it does |
+| --- | --- |
+| `checkLinks(input, options?)` | Checks every link in a string, or a list of URLs. Resolves to `{ links, summary }`. |
+| `checkLinksStream(stream, options?)` | Passes a text stream through unchanged and checks each URL as it completes. Returns `{ stream, result }`. |
+| `extractLinks(text)` | Lists the Markdown, autolink, reference and bare URLs in text, skipping code. |
+| `rewriteLinks(text, links, options?)` | Turns `dead` and `soft-404` Markdown links back into plain text. |
+| `sanitizeForAgent(result, options?)` | Strips control and invisible characters from a `PreviewResult`, caps field lengths and marks it `untrustedExternalMetadata: true`. |
+
+```ts
+import { checkLinks } from "linkpeek/links";
+
+const { links, summary } = await checkLinks(answer, {
+	sources: retrievedUrls, // marked "cited" without a request
+});
+// links[0]: { url, finalUrl, status, cited, statusCode, errorCode, signals, preview }
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `sources` | none | URLs you retrieved. A link that matches one is `cited` and is not fetched. |
+| `fetch` | `"unknown"` | `"unknown"` fetches only uncited links, `"all"` fetches every link, `"never"` checks sources only. |
+| `uncitedQueryPolicy` | `"guard"` | What to do with query strings on uncited URLs: `"guard"` blocks secret-shaped ones, `"block"` refuses all, `"strip"` removes them, `"allow"` fetches as is. |
+| `allowedHosts` | none | Hosts uncited links may be fetched from; `".example.com"` also matches subdomains. |
+| `concurrency` | `5` | Fetches running at once. |
+| `maxLinks` | `20` | Unique links fetched per call. The rest come back `unverifiable` with `max-links-exceeded`. |
+| `timeout` | `5000` | Milliseconds per link. |
+| `maxBytes` | `30_000` | Decoded bytes read per link. |
+| `allowPrivateIPs` | `false` | Allow private and internal addresses. |
+| `signal` | none | Cancels the remaining checks. |
+
+`checkLinksStream()` also takes `onVerdict(link)`, called as each link resolves.
+
+`status` is one of:
+
+| Status | Meaning |
+| --- | --- |
+| `cited` | The URL is in `sources`. |
+| `reachable` | Fetched, and nothing suggests the page is missing. |
+| `soft-404` | The server answered, but the page says not found, redirects to the root or an error page, or its canonical is the root. |
+| `dead` | 404, 410, or the host does not resolve. |
+| `unverifiable` | 403, 429, 5xx, a timeout, or a page one request can't confirm. |
+| `blocked` | Refused before fetching; `errorCode` says why. |
+| `not-in-sources` | Not in `sources`, with `fetch: "never"`. |
+
+`errorCode` is a `LinkpeekErrorCode`, `"SUSPECTED_EXFILTRATION"` or `"DISALLOWED_HOST"`. `signals` lists the evidence: `title-not-found`, `redirected-to-root`, `redirected-to-error`, `canonical-is-root`, `generic-title`, `redirected-to-other-owner`, `cross-origin-redirect`, `punycode-host`, `invisible-unicode` and `max-links-exceeded`.
 
 ## TypeScript and CommonJS [#types]
 

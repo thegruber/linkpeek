@@ -33,14 +33,14 @@ export function AgentPrompt({
 				<p className="flex items-center px-4 py-2.5 font-mono text-[0.72rem] uppercase tracking-[0.06em]">
 					Prompt for your coding agent
 				</p>
-				<div className="flex w-full border-ink border-t sm:w-auto sm:border-t-0">
+				<div className="flex w-full border-ink border-t xl:w-auto xl:border-t-0">
 					{OPEN_IN.map(([name, base, mark], index) => (
 						<a
 							key={name}
 							href={`${base}${encodeURIComponent(ask)}`}
 							target="_blank"
 							rel="noopener noreferrer"
-							className={`cell flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap border-ink px-4 font-mono text-[0.72rem] uppercase tracking-[0.06em] sm:flex-none sm:border-l ${index ? "border-l" : ""}`}
+							className={`cell flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap border-ink px-4 font-mono text-[0.72rem] uppercase tracking-[0.06em] xl:flex-none xl:border-l ${index ? "border-l" : ""}`}
 						>
 							<svg
 								viewBox="0 0 24 24"
@@ -69,7 +69,7 @@ export function AgentPrompt({
 							}
 						}}
 						aria-label={copied ? "Prompt copied" : "Copy prompt"}
-						className="press grid min-h-11 min-w-[7.5rem] flex-1 place-items-center bg-ink sm:flex-none px-4 font-mono text-[0.72rem] text-white uppercase tracking-[0.06em] transition-[background-color,color,transform] hover:bg-mark hover:text-ink"
+						className="press grid min-h-11 min-w-[7.5rem] flex-1 place-items-center bg-ink px-4 xl:flex-none font-mono text-[0.72rem] text-white uppercase tracking-[0.06em] transition-[background-color,color,transform] hover:bg-mark hover:text-ink"
 					>
 						<span
 							aria-hidden="true"
