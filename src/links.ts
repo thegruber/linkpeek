@@ -997,7 +997,34 @@ function detectSoft404Signals(
 const LOCALE_SEGMENT_PATTERN = /^[a-z]{2}(?:[-_][a-z]{2,4})?$/i;
 // Both run on a trimmed title. Fixed-width, so they stay linear on long titles.
 const STRAY_SEPARATOR_PATTERN = /^[-–—|:·]|[-–—|:·]$/;
-const PADDED_SEPARATOR_PATTERN = /\s[-–—|·]\s/;
+// Only dashes: "|" and "·" usually come before the site name ("Y Combinator | Hacker News")
+const PADDED_SEPARATOR_PATTERN = /\s[-–—]\s/;
+// Site names that say what the page is, not whose it is ("Docs" on redis.io)
+const GENERIC_SITE_NAMES = new Set([
+	"blog",
+	"community",
+	"docs",
+	"documentation",
+	"forum",
+	"help",
+	"home",
+	"news",
+	"support",
+	"wiki",
+]);
+// Second-level labels that are part of the suffix (co.uk, com.au, js.org), not the brand
+const SUFFIX_LABELS = new Set([
+	"ac",
+	"co",
+	"com",
+	"edu",
+	"gov",
+	"js",
+	"ne",
+	"net",
+	"or",
+	"org",
+]);
 
 /**
  * Sites like Medium, YouTube and Reddit answer any deep path with 200 and a
@@ -1039,7 +1066,11 @@ function hasGenericTitle(requested: URL, result: PreviewResult): boolean {
 function brandNames(requested: URL, result: PreviewResult): Set<string> {
 	const brands = new Set<string>();
 	const siteName = result.siteName.trim();
-	if (siteName && !/^[\w-]+(?:\.[\w-]+)+$/.test(siteName)) {
+	if (
+		siteName &&
+		!/^[\w-]+(?:\.[\w-]+)+$/.test(siteName) &&
+		!GENERIC_SITE_NAMES.has(compactText(siteName))
+	) {
 		brands.add(compactText(siteName));
 	}
 	for (const hostname of [
@@ -1055,12 +1086,13 @@ function brandNames(requested: URL, result: PreviewResult): Set<string> {
 
 function hostnameBrand(hostname: string | undefined): string | null {
 	if (!hostname) return null;
+	if (/^[\d.]+$/.test(hostname) || hostname.includes(":")) return null;
 	const labels = hostname.toLowerCase().split(".");
 	if (labels.length < 2) return null;
 	let label = labels[labels.length - 2];
-	// co.uk, com.au, js.org: the brand sits one label further left
-	if (label.length <= 3 && labels.length >= 3)
+	if (SUFFIX_LABELS.has(label) && labels.length >= 3) {
 		label = labels[labels.length - 3];
+	}
 	return compactText(label);
 }
 
@@ -1111,7 +1143,7 @@ function redirectedToOtherOwner(requested: URL, finalUrl: string): boolean {
 function sameSiteHost(hostname: string): string {
 	const host = hostname
 		.toLowerCase()
-		.replace(/^(?:www|m|mobile|old|new)\./, "");
+		.replace(/^(?:www|m|mobile|old|new|np|amp|i)\./, "");
 	return host === "twitter.com" ? "x.com" : host;
 }
 

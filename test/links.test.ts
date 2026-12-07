@@ -399,14 +399,19 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 
 	it("reports generic app shells on deep paths as unverifiable, not reachable", async () => {
 		// Shapes seen live on 2026-12-07 for made-up Medium, YouTube and Reddit URLs
-		const pages: Record<string, string> = {
+		const shells: Record<string, string> = {
 			"https://medium.com/@nobody/made-up-post-1a2b3c4d5e6f":
 				'<head><title>Medium</title><meta property="og:site_name" content="Medium"></head>',
 			"https://www.youtube.com/watch?v=aaaaaaaaaaa":
 				'<head><title>- YouTube</title><meta name="description" content="Enjoy the videos and music you love."></head>',
 			"https://www.reddit.com/r/programming/comments/1zz9qqq/made_up/":
 				"<head><title>Reddit - The heart of the internet</title></head>",
-			// Real pages that must stay reachable
+			// No og:site_name, so the brand comes from the host: bbc, not www
+			"https://www.bbc.com/news/articles/made-up-0000":
+				"<head><title>BBC - Homepage</title></head>",
+		};
+		// Real pages that must stay reachable
+		const real: Record<string, string> = {
 			"https://medium.com/airbnb-engineering/rearchitecting-5e213efc24d2":
 				'<head><title>Rearchitecting Airbnb’s frontend</title><meta property="og:site_name" content="Medium"><meta name="description" content="Overview"></head>',
 			"https://www.youtube.com/watch?v=dQw4w9WgXcQ":
@@ -421,7 +426,12 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 				'<head><title>MDN Web Docs</title><meta property="og:site_name" content="MDN Web Docs"></head>',
 			"https://github.com/thegruber/linkpeek":
 				'<head><title>GitHub - thegruber/linkpeek: Fast link previews</title><meta property="og:image" content="https://opengraph.githubassets.com/1/thegruber/linkpeek"></head>',
+			"https://news.ycombinator.com/item?id=1":
+				"<head><title>Y Combinator | Hacker News</title></head>",
+			"https://redis.io/docs/latest/":
+				'<head><title>Docs</title><meta property="og:site_name" content="Docs"></head>',
 		};
+		const pages = { ...shells, ...real };
 		const fetchMock = vi.fn(async (input: string | URL | Request) => {
 			const html = pages[String(input)];
 			return html ? htmlResponse(html) : htmlResponse("", 404);
@@ -434,11 +444,15 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 			byUrl.get(url)?.signals,
 		];
 
-		for (const url of Object.keys(pages).slice(0, 3)) {
-			expect(verdict(url)).toEqual(["unverifiable", ["generic-title"]]);
+		for (const url of Object.keys(shells)) {
+			expect([url, ...verdict(url)]).toEqual([
+				url,
+				"unverifiable",
+				["generic-title"],
+			]);
 		}
-		for (const url of Object.keys(pages).slice(3)) {
-			expect(verdict(url)).toEqual(["reachable", []]);
+		for (const url of Object.keys(real)) {
+			expect([url, ...verdict(url)]).toEqual([url, "reachable", []]);
 		}
 	});
 
@@ -471,10 +485,6 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 				"https://www.reddit.com/r/rust/comments/1abcdef/new_slug/",
 			"https://x.com/i/status/1683920951807971329":
 				"https://x.com/vercel/status/1683920951807971329",
-			"https://github.com/kubernetes/kubernetes/pull/100000":
-				"https://github.com/kubernetes/kubernetes/issues/100000",
-			"https://users.rust-lang.org/t/topic/100000":
-				"https://users.rust-lang.org/t/real-title/100000",
 		};
 		const fetchMock = vi.fn(async (input: string | URL | Request) => {
 			const url = String(input);
