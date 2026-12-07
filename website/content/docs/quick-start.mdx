@@ -55,6 +55,19 @@ A missing field is `null`. HTTP error pages can still carry metadata, so check `
 
 Browsers block a page from reading the HTML of another site (CORS). That is why Slack, Discord and X build their previews on a server. Your frontend works the same way: it sends the URL to your own endpoint, which calls `preview()` and returns the fields as JSON. The homepage demo works exactly like that, and the [Next.js guide](/integrations/nextjs/) shows the endpoint.
 
+## Command line [#cli]
+
+```bash
+npx linkpeek https://github.com/thegruber/linkpeek   # preview metadata as JSON
+npx linkpeek check README.md docs/*.md                # check every link in your docs
+```
+
+`check` lists each link as `cited`, `reachable`, `soft-404`, `dead`, `unverifiable` or `blocked`, and exits with 1 when one is dead, a soft 404, or blocked as suspected exfiltration. A 403, 429, 5xx or timeout counts as `unverifiable`, so a bot wall doesn't fail your build. Pipe text in instead of a file to check what a model just wrote. `--sources urls.txt` marks the URLs you actually retrieved as `cited` without fetching them, `--json` prints machine-readable output, and private addresses stay blocked unless you pass `--allow-private-ips` (for `localhost:3000` during development). In GitHub Actions:
+
+```yaml
+- run: npx --yes linkpeek check README.md docs/*.md
+```
+
 ## Parsing existing HTML [#parse-html]
 
 Use `parseHTML(html, baseUrl)` when you already have the HTML. It's synchronous and makes no network requests. The [Open Graph parser guide](/guides/open-graph-parser/) has examples and an [interactive parser](/guides/open-graph-parser/#try) you can try.

@@ -3,6 +3,6 @@
 	"compilerOptions": {
 		"types": ["node"]
 	},
-	"include": ["src/node.ts"],
+	"include": ["src/node.ts", "src/cli.ts", "src/bin.ts"],
 	"exclude": ["node_modules", "dist", "test"]
 }

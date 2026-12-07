@@ -11,7 +11,7 @@ function externalSubpathPlugin(targets: Record<string, string>) {
 				}) => { path: string; external: boolean } | undefined,
 			) => void;
 		}) {
-			build.onResolve({ filter: /^\.\/(index|links)\.js$/ }, (args) => {
+			build.onResolve({ filter: /^\.\/(index|links|node)\.js$/ }, (args) => {
 				const mapped = targets[args.path];
 				return mapped ? { path: mapped, external: true } : undefined;
 			});
@@ -84,6 +84,24 @@ export default defineConfig([
 			externalSubpathPlugin({
 				"./index.js": "./index.cjs",
 				"./links.js": "./links.cjs",
+			}),
+		],
+	},
+	{
+		// The `linkpeek` command (package.json "bin"). ESM only; reuses the
+		// published node and index builds instead of bundling a second copy.
+		entry: { cli: "src/bin.ts" },
+		format: ["esm"],
+		dts: false,
+		clean: false,
+		splitting: false,
+		treeshake: true,
+		tsconfig: "tsconfig.node.json",
+		esbuildPlugins: [
+			externalSubpathPlugin({
+				"./index.js": "./index.js",
+				"./links.js": "./links.js",
+				"./node.js": "./node.js",
 			}),
 		],
 	},
