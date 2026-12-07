@@ -103,13 +103,17 @@ describe("linkpeek check", () => {
 		expect(capped.stdout).toContain("max-links-exceeded");
 	});
 
-	it("reads a file and prints JSON without the full previews", async () => {
+	it("reads several files and prints JSON without the full previews", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "linkpeek-cli-"));
+		const stray = join(dir, "stray.txt");
 		const file = join(dir, "answer.md");
-		await writeFile(file, answer);
+		// The stray backtick must not pair with one in the next file and hide its links.
+		await writeFile(stray, "a stray ` backtick");
+		await writeFile(file, `${answer}\nand \`code\``);
 
 		const { code, stdout } = await run([
 			"check",
+			stray,
 			file,
 			"--json",
 			"--fetch",
@@ -121,10 +125,13 @@ describe("linkpeek check", () => {
 		expect(links[0]).not.toHaveProperty("preview");
 	});
 
-	it("needs a file or piped input, and a valid --fetch mode", async () => {
+	it("validates input and flags before reading anything", async () => {
 		expect((await run(["check"], "", true)).code).toBe(2);
+		expect((await run(["check", "--help"], "", true)).code).toBe(0);
 		expect((await run(["check", "--fetch", "sometimes"], "x")).code).toBe(2);
-		expect((await run(["check", "--max-links", "0"], "x")).code).toBe(2);
+		expect((await run(["check", "--timeout", ""], "x")).code).toBe(2);
+		expect((await run(["check", "--timeout", "3000000000"], "x")).code).toBe(2);
+		expect((await run(["check", "--max-links", "0"], "", true)).code).toBe(2);
 		expect((await run(["check", "/no/such/file.md"])).code).toBe(2);
 	});
 });

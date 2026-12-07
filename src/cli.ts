@@ -2,10 +2,11 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { parseArgs } from "node:util";
 import { LinkpeekError, type PreviewOptions, presets } from "./index.js";
-import type {
-	CheckLinksOptions,
-	LinkCheckResult,
-	LinkCheckStatus,
+import {
+	type CheckLinksOptions,
+	extractLinks,
+	type LinkCheckResult,
+	type LinkCheckStatus,
 } from "./links.js";
 import { checkLinks, preview } from "./node.js";
 
@@ -82,29 +83,22 @@ function plain(text: string): string {
 // The library caps fetches at 20 links for LLM answers; docs have more.
 const CLI_MAX_LINKS = 500;
 
-function parseCount(
+// Largest timer delay Node accepts; preview() rejects anything above it.
+const MAX_INTEGER_FLAG = 2_147_483_647;
+
+function parseInteger(
 	flag: string,
 	value: string | undefined,
+	min: number,
 ): number | undefined {
 	if (value === undefined) return undefined;
-	const count = Number(value);
-	if (!Number.isInteger(count) || count < 1) {
+	const number = Number(value);
+	if (!/^\d+$/.test(value) || number < min || number > MAX_INTEGER_FLAG) {
 		throw new UsageError(
-			`${flag} must be a whole number above 0, got "${value}"`,
+			`${flag} must be a whole number from ${min} to ${MAX_INTEGER_FLAG}, got "${value}"`,
 		);
 	}
-	return count;
-}
-
-function parseTimeout(value: string | undefined): number | undefined {
-	if (value === undefined) return undefined;
-	const ms = Number(value);
-	if (!Number.isInteger(ms) || ms < 0) {
-		throw new UsageError(
-			`--timeout must be a whole number of milliseconds, got "${value}"`,
-		);
-	}
-	return ms;
+	return number;
 }
 
 class UsageError extends Error {}
@@ -122,11 +116,16 @@ async function runPreview(args: string[], io: CliIO): Promise<number> {
 		args,
 		allowPositionals: true,
 		options: {
+			help: { type: "boolean", short: "h" },
 			quality: { type: "boolean" },
 			timeout: { type: "string" },
 			"allow-private-ips": { type: "boolean" },
 		},
 	});
+	if (values.help) {
+		io.stdout(USAGE);
+		return 0;
+	}
 	if (positionals.length !== 1) {
 		throw new UsageError("Pass exactly one URL.");
 	}
@@ -134,7 +133,7 @@ async function runPreview(args: string[], io: CliIO): Promise<number> {
 		...(values.quality ? presets.quality : {}),
 		allowPrivateIPs: values["allow-private-ips"] === true,
 	};
-	const timeout = parseTimeout(values.timeout);
+	const timeout = parseInteger("--timeout", values.timeout, 0);
 	if (timeout !== undefined) options.timeout = timeout;
 	if (io.fetchImpl) options.fetch = io.fetchImpl;
 
@@ -151,15 +150,14 @@ async function runPreview(args: string[], io: CliIO): Promise<number> {
 	}
 }
 
-async function readInput(files: string[], io: CliIO): Promise<string> {
+async function readInput(files: string[], io: CliIO): Promise<string[]> {
 	if (files.length === 0 || (files.length === 1 && files[0] === "-")) {
 		if (files.length === 0 && io.stdinIsTTY) {
 			throw new UsageError("Pass a file, or pipe text into linkpeek check.");
 		}
-		return await io.readStdin();
+		return [await io.readStdin()];
 	}
-	const texts = await Promise.all(files.map((file) => readFile(file, "utf8")));
-	return texts.join("\n");
+	return await Promise.all(files.map((file) => readFile(file, "utf8")));
 }
 
 function formatLink(link: LinkCheckResult): string {
@@ -177,6 +175,7 @@ async function runCheck(args: string[], io: CliIO): Promise<number> {
 		args,
 		allowPositionals: true,
 		options: {
+			help: { type: "boolean", short: "h" },
 			sources: { type: "string" },
 			fetch: { type: "string" },
 			json: { type: "boolean" },
@@ -185,31 +184,38 @@ async function runCheck(args: string[], io: CliIO): Promise<number> {
 			"allow-private-ips": { type: "boolean" },
 		},
 	});
+	if (values.help) {
+		io.stdout(USAGE);
+		return 0;
+	}
 	const fetchMode = values.fetch ?? "unknown";
 	if (fetchMode !== "unknown" && fetchMode !== "all" && fetchMode !== "never") {
 		throw new UsageError(
 			`--fetch must be unknown, all or never, got "${fetchMode}"`,
 		);
 	}
-
-	const text = await readInput(positionals, io);
 	const options: CheckLinksOptions = {
 		fetch: fetchMode,
 		allowPrivateIPs: values["allow-private-ips"] === true,
+		maxLinks:
+			parseInteger("--max-links", values["max-links"], 1) ?? CLI_MAX_LINKS,
 	};
+	const timeout = parseInteger("--timeout", values.timeout, 0);
+	if (timeout !== undefined) options.timeout = timeout;
+	if (io.fetchImpl) options.fetchImpl = io.fetchImpl;
+
 	if (values.sources !== undefined) {
 		const sourcesText = await readFile(values.sources, "utf8");
 		options.sources = sourcesText
 			.split(/\s+/)
 			.filter((entry) => /^https?:\/\//i.test(entry));
 	}
-	const timeout = parseTimeout(values.timeout);
-	if (timeout !== undefined) options.timeout = timeout;
-	options.maxLinks =
-		parseCount("--max-links", values["max-links"]) ?? CLI_MAX_LINKS;
-	if (io.fetchImpl) options.fetchImpl = io.fetchImpl;
-
-	const { links, summary } = await checkLinks(text, options);
+	// Extract per file so an unclosed code fence in one can't hide links in the next.
+	const documents = await readInput(positionals, io);
+	const urls = documents.flatMap((doc) =>
+		extractLinks(doc).map((link) => link.url),
+	);
+	const { links, summary } = await checkLinks(urls, options);
 	const broken = links.filter((link) => BROKEN.has(link.status)).length;
 
 	if (values.json) {

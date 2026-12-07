@@ -100,6 +100,7 @@ export default defineConfig([
 		esbuildPlugins: [
 			externalSubpathPlugin({
 				"./index.js": "./index.js",
+				"./links.js": "./links.js",
 				"./node.js": "./node.js",
 			}),
 		],
