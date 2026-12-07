@@ -995,8 +995,9 @@ function detectSoft404Signals(
 }
 
 const LOCALE_SEGMENT_PATTERN = /^[a-z]{2}(?:[-_][a-z]{2,4})?$/i;
-const STRAY_SEPARATOR_PATTERN = /^\s*[-–—|:·]|[-–—|:·]\s*$/;
-const BRAND_TITLE_PATTERN = /^(.+?)\s+[-–—|·]\s+(.+)$/;
+// Both run on a trimmed title. Fixed-width, so they stay linear on long titles.
+const STRAY_SEPARATOR_PATTERN = /^[-–—|:·]|[-–—|:·]$/;
+const PADDED_SEPARATOR_PATTERN = /\s[-–—|·]\s/;
 
 /**
  * Sites like Medium, YouTube and Reddit answer any deep path with 200 and a
@@ -1023,13 +1024,14 @@ function hasGenericTitle(requested: URL, result: PreviewResult): boolean {
 	if (brands.has(compactText(title))) {
 		return noDescription || STRAY_SEPARATOR_PATTERN.test(title);
 	}
-	const brandFirst = BRAND_TITLE_PATTERN.exec(title);
+	const separator = PADDED_SEPARATOR_PATTERN.exec(title);
+	if (!separator || !noDescription || result.image) return false;
+	const brand = title.slice(0, separator.index);
+	const rest = title.slice(separator.index + separator[0].length);
 	return (
-		brandFirst !== null &&
-		noDescription &&
-		!result.image &&
-		brands.has(compactText(brandFirst[1])) &&
-		!brands.has(compactText(brandFirst[2]))
+		brands.has(compactText(brand)) &&
+		compactText(rest) !== "" &&
+		!brands.has(compactText(rest))
 	);
 }
 
