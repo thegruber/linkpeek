@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 3.6.0 - 2026-12-07
 
 ### Changed
 - `checkLinks()` no longer calls two kinds of made-up links `reachable`. Both now come back `unverifiable`, because one GET cannot confirm them:
