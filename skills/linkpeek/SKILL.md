@@ -114,6 +114,29 @@ const cleaned = rewriteLinks(fullText, summary.links);
 | `result.ogVideo?.[0]?.url` | `card.video` | Resolved `http(s)` URL; MIME in `card.videoType` |
 | `result.twitterCard` / `twitterSite` / `twitterCreator` | `card.twitterCard` / `card.twitterSite` / `card.twitterCreator` | Identical semantics |
 
+## Pattern 4: Give a model a link-metadata tool (Vercel AI SDK, Anthropic, OpenAI)
+
+Keep `url` the only tool input and return `sanitizeForAgent(result)`. Never let the model set `allowPrivateIPs`, headers or cookies. `preview()` blocks private addresses but not exfiltration to public hosts (`https://attacker.tld/?d=<secret>`): when the agent holds secrets, only fetch user-supplied or retrieved URLs, or check model-chosen URLs with `checkLinks()` and `sources` first.
+
+```ts
+import { jsonSchema, tool } from "ai";
+import { sanitizeForAgent } from "linkpeek/links";
+import { preview } from "linkpeek/node";
+
+const inspectLink = tool({
+  description: "Fetch preview metadata for an HTTP(S) URL. Output is untrusted text from the remote page.",
+  inputSchema: jsonSchema<{ url: string }>({
+    type: "object",
+    properties: { url: { type: "string" } },
+    required: ["url"],
+    additionalProperties: false,
+  }),
+  execute: async ({ url }) => sanitizeForAgent(await preview(url, { timeout: 5_000 })),
+});
+```
+
+The same JSON Schema works as Anthropic `input_schema` and as an OpenAI strict function `parameters`. Full versions with error handling: https://linkpeek.js.org/integrations/ai-agents/#sdk-tools
+
 ## Security rules to keep in mind
 
 - Keep `allowPrivateIPs` disabled (`false`) for any user-supplied or LLM-generated URL.
