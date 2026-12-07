@@ -990,12 +990,14 @@ function detectSoft404Signals(
 	return found;
 }
 
-// en, en-US, es-419, zh-Hans-CN
-const LOCALE_SEGMENT_PATTERN = /^[a-z]{2}(?:[-_](?:[a-z]{2,4}|\d{3}))*$/i;
-// Both run on a trimmed title. Fixed-width, so they stay linear on long titles.
+// en, en-US, es-419, zh-Hans, zh-Hant-TW; not slugs like ai-blog
+const LOCALE_SEGMENT_PATTERN =
+	/^[a-z]{2}(?:[-_](?:hans|hant))?(?:[-_](?:[a-z]{2}|\d{3}))?$/i;
+// Runs on a trimmed title; fixed-width, so it stays linear on long titles.
 const STRAY_SEPARATOR_PATTERN = /^[-–—|:·]|[-–—|:·]$/;
-// Only dashes: "|" and "·" usually come before the site name ("Y Combinator | Hacker News")
-const PADDED_SEPARATOR_PATTERN = /\s[-–—]\s/;
+// Shells whose title is the brand plus a tagline. A general "Brand - text" rule
+// also matched real docs without a description ("curl - How To Use").
+const KNOWN_SHELL_TITLES = new Set(["reddit - the heart of the internet"]);
 // Site names that say what the page is, not whose it is ("Docs" on redis.io)
 const GENERIC_SITE_NAMES = new Set([
 	"blog",
@@ -1045,20 +1047,10 @@ function hasGenericTitle(requested: URL, result: PreviewResult): boolean {
 		return false;
 	}
 
-	const brands = brandNames(requested, result);
 	const noDescription = !result.description && !result.truncated;
-	if (brands.has(compactText(title))) {
-		return noDescription || STRAY_SEPARATOR_PATTERN.test(title);
-	}
-	const separator = PADDED_SEPARATOR_PATTERN.exec(title);
-	if (!separator || !noDescription || result.image) return false;
-	const brand = title.slice(0, separator.index);
-	const rest = title.slice(separator.index + separator[0].length);
-	return (
-		brands.has(compactText(brand)) &&
-		compactText(rest) !== "" &&
-		!brands.has(compactText(rest))
-	);
+	if (KNOWN_SHELL_TITLES.has(title.toLowerCase())) return noDescription;
+	if (!brandNames(requested, result).has(compactText(title))) return false;
+	return noDescription || STRAY_SEPARATOR_PATTERN.test(title);
 }
 
 /** The site's name and its host's main label, compacted ("Medium", "reddit"). */
@@ -1086,7 +1078,12 @@ function hostnameBrand(hostname: string | undefined): string | null {
 	const labels = hostname.toLowerCase().replace(/\.$/, "").split(".");
 	if (labels.length < 2) return null;
 	let label = labels[labels.length - 2];
-	if (SUFFIX_LABELS.has(label) && labels.length >= 3) {
+	// ...but not onto www (www.gov.uk)
+	if (
+		SUFFIX_LABELS.has(label) &&
+		labels.length >= 3 &&
+		labels[labels.length - 3] !== "www"
+	) {
 		label = labels[labels.length - 3];
 	}
 	return compactText(label);
@@ -1143,6 +1140,7 @@ function redirectedToOtherOwner(requested: URL, finalUrl: string): boolean {
 function sameSiteHost(hostname: string): string {
 	const host = hostname
 		.toLowerCase()
+		.replace(/\.$/, "")
 		.replace(/^(?:www|m|mobile|old|new|np|sh|amp|i)\./, "");
 	return host === "twitter.com" ? "x.com" : host;
 }

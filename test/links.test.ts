@@ -410,7 +410,10 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 				'<head><title>Chess.com</title><meta property="og:site_name" content="Chess.com"></head>',
 			// No og:site_name, so the brand comes from the host: bbc, not www
 			"https://www.bbc.com/news/articles/made-up-0000":
-				"<head><title>BBC - Homepage</title></head>",
+				"<head><title>BBC</title></head>",
+			// A slug that starts like a locale ("ai-blog") is still a deep path
+			"https://medium.com/ai-blog/no-such-post":
+				'<head><title>Medium</title><meta property="og:site_name" content="Medium"></head>',
 		};
 		// Real pages that must stay reachable
 		const real: Record<string, string> = {
@@ -428,6 +431,11 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 				'<head><title>GitHub - thegruber/linkpeek: Fast link previews</title><meta property="og:image" content="https://opengraph.githubassets.com/1/thegruber/linkpeek"></head>',
 			"https://news.ycombinator.com/item?id=1":
 				"<head><title>Y Combinator | Hacker News</title></head>",
+			// Real docs titled "<brand> - <page>" with no description
+			"https://curl.se/docs/manpage.html":
+				"<head><title>curl - How To Use</title></head>",
+			"https://www.gov.uk/guidance/www-standards":
+				"<head><title>WWW - Web standards</title></head>",
 			"https://redis.io/docs/latest/":
 				'<head><title>Docs</title><meta property="og:site_name" content="Docs"></head>',
 		};
@@ -479,6 +487,8 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 			"https://twitter.com/madeupuser/status/20":
 				"https://x.com/jack/status/20",
 			"https://x.com/MadeUpUser/STATUS/21": "https://x.com/jack/status/21",
+			"https://www.reddit.com./r/rust/comments/1abcdef/made_up/":
+				"https://www.reddit.com./r/AskHistorians/comments/1abcdef/real_title/",
 			// Legitimate redirects that must stay reachable
 			"https://www.reddit.com/r/all/comments/1d8e8h0/":
 				"https://www.reddit.com/r/diablo4/comments/1d8e8h0/real_title/",
@@ -509,9 +519,14 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 			"cross-origin-redirect",
 			"redirected-to-other-owner",
 		]);
-		expect(res.links[2].status).toBe("unverifiable");
-		expect(res.links[2].signals).toEqual(["redirected-to-other-owner"]);
-		for (const link of res.links.slice(3)) {
+		for (const link of res.links.slice(2, 4)) {
+			expect([link.url, link.status, link.signals]).toEqual([
+				link.url,
+				"unverifiable",
+				["redirected-to-other-owner"],
+			]);
+		}
+		for (const link of res.links.slice(4)) {
 			expect([link.url, link.status, link.signals]).toEqual([
 				link.url,
 				"reachable",
