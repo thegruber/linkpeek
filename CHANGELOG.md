@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Changed
+- `checkLinks()` no longer calls two kinds of made-up links `reachable`. Both now come back `unverifiable`, because one GET cannot confirm them:
+  - A deep path that answers with only the site's name as its title gets the signal `generic-title`. This covers the shells that Medium, YouTube and Reddit serve for posts that don't exist.
+  - A real Reddit post id or X status id under the wrong subreddit or author, which the site redirects to the real owner, gets `redirected-to-other-owner`.
+- Neither case is unlinked by `rewriteLinks()` or fails `npx linkpeek check`. Real articles, videos and posts on these sites stay `reachable`, and so do locale roots like `/en-US/`, truncated heads, and share links like `x.com/i/status/<id>`.
+
 ## 3.5.1 - 2026-12-07
 
 First published 3.5 release. The v3.5.0 tag failed CI before anything was published, so 3.5.1 ships everything below.

@@ -183,7 +183,7 @@ const checked = checkLinksStream(result.textStream, { sources: retrievedSourceUr
 - **Provenance first:** URLs matching `sources` resolve in 0 ms as `"cited"` with no outbound request. Set `fetch: "never"` to run provenance checks only.
 - **Anti-exfiltration guard:** By default (`uncitedQueryPolicy: "guard"`), uncited URLs with exfiltration-shaped query strings or credential-bearing path segments are blocked with `SUSPECTED_EXFILTRATION` before opening a connection. Use `"block"` to reject all uncited query strings or `"strip"` to drop them.
 - **`<head>` soft-404 signals:** Inspects `<title>`, deep-path redirects to `/` or `/404`, and root canonical collapse, reporting the exact evidence in `verdict.signals`.
-- **Honest verdicts:** HTTP `403` (WAFs), `429`, `5xx`, and timeouts return `"unverifiable"` rather than falsely calling protected sites `"dead"`.
+- **Honest verdicts:** HTTP `403` (WAFs), `429`, `5xx`, and timeouts return `"unverifiable"` rather than falsely calling protected sites `"dead"`. So do pages that a single GET cannot confirm: generic app shells (signal `generic-title`, e.g. Medium or YouTube for a made-up post) and a real Reddit or X id under another subreddit or author (`redirected-to-other-owner`).
 
 For cleaning a `PreviewResult` before placing it in model context, `sanitizeForAgent(result)` from `linkpeek/links` strips ASCII control characters, Unicode bidi overrides, zero-width characters, and Unicode Tag Block characters (`U+E0000–U+E007F`), caps field lengths, and tags the object with `untrustedExternalMetadata: true`.
 

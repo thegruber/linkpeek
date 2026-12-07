@@ -28,7 +28,10 @@ export interface ExtractedLink {
  * Observational verification status for a link.
  *
  * Designed to avoid false-positive "dead" verdicts on WAFs (403), rate limits
- * (429) or transient timeouts — those report `"unverifiable"`.
+ * (429) or transient timeouts — those report `"unverifiable"`. A 200 response
+ * is also `"unverifiable"` when it cannot confirm the page: a generic app shell
+ * (`"generic-title"`) or a redirect to another owner of the same id
+ * (`"redirected-to-other-owner"`).
  */
 export type LinkCheckStatus =
 	| "cited"
@@ -45,6 +48,10 @@ export type LinkSignal =
 	| "redirected-to-root"
 	| "redirected-to-error"
 	| "canonical-is-root"
+	/** A deep path answered with only the site's name as its title (an app shell such as Medium's or YouTube's). */
+	| "generic-title"
+	/** A Reddit post or X status redirected to the same id under another subreddit or author. */
+	| "redirected-to-other-owner"
 	| "cross-origin-redirect"
 	| "punycode-host"
 	| "invisible-unicode"
@@ -863,7 +870,12 @@ function classifyHttpResult(
 			for (const sig of soft404Signals) addSignal(signals, sig);
 			return "soft-404";
 		}
-		return "reachable";
+		// The page exists, but a single GET cannot confirm it is the one the link claims
+		const genericTitle = hasGenericTitle(requested, result);
+		const otherOwner = redirectedToOtherOwner(requested, result.url);
+		if (genericTitle) addSignal(signals, "generic-title");
+		if (otherOwner) addSignal(signals, "redirected-to-other-owner");
+		return genericTitle || otherOwner ? "unverifiable" : "reachable";
 	}
 	return "unverifiable";
 }
@@ -976,6 +988,163 @@ function detectSoft404Signals(
 	}
 
 	return found;
+}
+
+// en, en-US, es-419, zh-Hans, zh-Hant-TW; not slugs like ai-blog
+const LOCALE_SEGMENT_PATTERN =
+	/^[a-z]{2}(?:[-_](?:hans|hant))?(?:[-_](?:[a-z]{2}|\d{3}))?$/i;
+// Runs on a trimmed title; fixed-width, so it stays linear on long titles.
+const STRAY_SEPARATOR_PATTERN = /^[-–—|:·]|[-–—|:·]$/;
+// Shells whose title is the brand plus a tagline. A general "Brand - text" rule
+// also matched real docs without a description ("curl - How To Use").
+const KNOWN_SHELL_TITLES = new Set(["reddit - the heart of the internet"]);
+// Site names that say what the page is, not whose it is ("Docs" on redis.io)
+const GENERIC_SITE_NAMES = new Set([
+	"blog",
+	"community",
+	"docs",
+	"documentation",
+	"forum",
+	"help",
+	"home",
+	"news",
+	"support",
+	"wiki",
+]);
+// Second-level labels that are part of the suffix (co.uk, com.au, js.org), not the brand
+const SUFFIX_LABELS = new Set([
+	"ac",
+	"co",
+	"com",
+	"edu",
+	"gov",
+	"js",
+	"ne",
+	"net",
+	"or",
+	"org",
+]);
+
+/**
+ * Sites like Medium, YouTube and Reddit answer any deep path with 200 and a
+ * generic shell when the content does not exist (or is not served to bots).
+ * Fires when the title is only the site's name ("Medium", "- YouTube"), or the
+ * name plus a tagline with no description or image ("Reddit - The heart of the
+ * internet"). Locale roots like /en-US/ and truncated heads are left alone.
+ */
+function hasGenericTitle(requested: URL, result: PreviewResult): boolean {
+	const title = result.title?.trim();
+	if (!title) return false;
+	const segments = requested.pathname.split("/").filter(Boolean);
+	if (segments.length === 0) return false;
+	// A redirect to a homepage (e.g. /blog → blog.example.com/) is not a shell
+	if (!hasNonRootPath(safeParseUrl(result.url)?.pathname ?? "/")) return false;
+	if (
+		requested.search.length <= 1 &&
+		segments.length <= 2 &&
+		segments.every((segment) => LOCALE_SEGMENT_PATTERN.test(segment))
+	) {
+		return false;
+	}
+
+	const noDescription = !result.description && !result.truncated;
+	if (KNOWN_SHELL_TITLES.has(title.toLowerCase())) return noDescription;
+	if (!brandNames(requested, result).has(compactText(title))) return false;
+	return noDescription || STRAY_SEPARATOR_PATTERN.test(title);
+}
+
+/** The site's name and its host's main label, compacted ("Medium", "reddit"). */
+function brandNames(requested: URL, result: PreviewResult): Set<string> {
+	const brands = new Set<string>();
+	const siteName = result.siteName.trim();
+	// May be the hostname fallback ("reddit.com"); its compact form is harmless
+	if (siteName && !GENERIC_SITE_NAMES.has(compactText(siteName))) {
+		brands.add(compactText(siteName));
+	}
+	for (const hostname of [
+		requested.hostname,
+		safeParseUrl(result.url)?.hostname,
+	]) {
+		const label = hostnameBrand(hostname);
+		if (label) brands.add(label);
+	}
+	brands.delete("");
+	return brands;
+}
+
+function hostnameBrand(hostname: string | undefined): string | null {
+	if (!hostname) return null;
+	if (/^[\d.]+$/.test(hostname) || hostname.includes(":")) return null;
+	const labels = hostname.toLowerCase().replace(/\.$/, "").split(".");
+	if (labels.length < 2) return null;
+	let label = labels[labels.length - 2];
+	// ...but not onto www (www.gov.uk)
+	if (
+		SUFFIX_LABELS.has(label) &&
+		labels.length >= 3 &&
+		labels[labels.length - 3] !== "www"
+	) {
+		label = labels[labels.length - 3];
+	}
+	return compactText(label);
+}
+
+function compactText(text: string): string {
+	return text
+		.normalize("NFKC")
+		.toLowerCase()
+		.replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+}
+
+/**
+ * Reddit post ids and X status ids are global: a made-up subreddit or author
+ * with a real id redirects to the real owner's page, which has nothing to do
+ * with the claim the link was written for.
+ */
+function redirectedToOtherOwner(requested: URL, finalUrl: string): boolean {
+	const final = safeParseUrl(finalUrl);
+	if (!final) return false;
+	const site = sameSiteHost(requested.hostname);
+	if (site !== sameSiteHost(final.hostname)) return false;
+	// Both sites route these paths case-insensitively
+	const from = requested.pathname.toLowerCase().split("/").filter(Boolean);
+	const to = final.pathname.toLowerCase().split("/").filter(Boolean);
+	const same = (a: string | undefined, b: string | undefined) =>
+		a !== undefined && a === b;
+
+	if (site === "reddit.com") {
+		// /r/<subreddit>/comments/<id>/...
+		return (
+			from[0] === "r" &&
+			to[0] === "r" &&
+			from[2] === "comments" &&
+			to[2] === "comments" &&
+			same(from[3], to[3]) &&
+			!same(from[1], to[1]) &&
+			!["all", "popular"].includes(from[1] ?? "")
+		);
+	}
+	if (site === "x.com") {
+		// /<author>/status/<id>; /i/status/<id> and /web/status/<id> are share links,
+		// and x.com/@jack/status/20 is the same author as /jack/status/20
+		const author = (segment: string | undefined) => segment?.replace(/^@/, "");
+		return (
+			from[1] === "status" &&
+			to[1] === "status" &&
+			same(from[2], to[2]) &&
+			!same(author(from[0]), author(to[0])) &&
+			!["i", "web"].includes(from[0] ?? "")
+		);
+	}
+	return false;
+}
+
+function sameSiteHost(hostname: string): string {
+	const host = hostname
+		.toLowerCase()
+		.replace(/\.$/, "")
+		.replace(/^(?:www|m|mobile|old|new|np|sh|amp|i)\./, "");
+	return host === "twitter.com" ? "x.com" : host;
 }
 
 // ── Anti-exfiltration heuristics ──

@@ -74,7 +74,7 @@ Never blindly fetch URLs emitted by an LLM: a prompt injection can emit `https:/
 1. Matching against `sources` first in **0 ms** (`status: "cited"`, zero network calls).
 2. Blocking exfiltration-shaped uncited query strings and credential-bearing path segments (`status: "blocked"`, `errorCode: "SUSPECTED_EXFILTRATION"`).
 3. Catching `<head>` soft-404s (200 "Not Found" titles, deep-path redirects to `/` or `/404`, canonical root collapse) as `status: "soft-404"`.
-4. Separating `status: "dead"` (`404`, `410`, DNS `ENOTFOUND`) from `status: "unverifiable"` (`403` WAFs, `429`, `5xx`, timeouts) so real protected sites are not falsely killed.
+4. Separating `status: "dead"` (`404`, `410`, DNS `ENOTFOUND`) from `status: "unverifiable"` (`403` WAFs, `429`, `5xx`, timeouts, generic app shells, and a Reddit or X id under another subreddit or author) so real protected sites are not falsely killed and made-up posts on app-shell sites are not called reachable.
 
 ```ts
 import { checkLinksStream } from "linkpeek/node";
