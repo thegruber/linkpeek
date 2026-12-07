@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented here.
 
-## 3.5.0 - 2026-12-07
+## 3.5.1 - 2026-12-07
+
+First published 3.5 release. The v3.5.0 tag failed CI before anything was published, so 3.5.1 ships everything below.
 
 ### Added
 - A `linkpeek` command. `npx linkpeek <url>` prints preview metadata as JSON. `npx linkpeek check README.md docs/*.md` (or piped text) checks every link and exits with 1 when one is dead, a soft 404, or blocked as suspected exfiltration; 403, 429, 5xx and timeouts count as unverifiable. It uses `linkpeek/node`, so DNS pinning and private-address blocking apply (`--allow-private-ips` opts out), escapes control and bidi characters from fetched pages before printing, and adds no dependencies.
@@ -10,6 +12,13 @@ All notable changes to this project are documented here.
 
 ### Changed
 - When the image comes from the first body `<img>` (with `includeBodyContent`), `imageWidth` and `imageHeight` now carry that element's numeric `width` and `height` attributes instead of `null`, so callers don't need an extra request to size it.
+
+### Fixed
+- The release script formats `jsr.json` after bumping its version, so the release commit passes the lint check.
+
+## 3.5.0 - 2026-12-07
+
+Tagged but not published to npm or JSR. Its changes ship in 3.5.1.
 
 ## 3.4.3 - 2026-12-07
 
