@@ -80,9 +80,9 @@ export interface PreviewResult {
 	image: string | null;
 	/** og:image:alt or twitter:image:alt */
 	imageAlt: string | null;
-	/** og:image:width, when numeric */
+	/** og:image:width, or the body <img> width attribute when that image is used; numeric only */
 	imageWidth: number | null;
-	/** og:image:height, when numeric */
+	/** og:image:height, or the body <img> height attribute when that image is used; numeric only */
 	imageHeight: number | null;
 	/** og:site_name → JSON-LD publisher → JSON-LD WebSite name → hostname */
 	siteName: string;

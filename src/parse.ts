@@ -266,6 +266,8 @@ export function parseHTML(
 	const markdownHrefs: string[] = [];
 	let htmlLang: string | null = null;
 	let firstBodyImage: string | null = null;
+	let firstBodyImageWidth: string | undefined;
+	let firstBodyImageHeight: string | undefined;
 	let documentBaseUrl: string | null = null;
 	let inTitle = false;
 	let inJsonLd = false;
@@ -306,6 +308,8 @@ export function parseHTML(
 								attrs.src,
 								documentBaseUrl || safeBaseUrl,
 							);
+							firstBodyImageWidth = attrs.width;
+							firstBodyImageHeight = attrs.height;
 						}
 					}
 					return;
@@ -480,8 +484,14 @@ export function parseHTML(
 			firstBodyImage,
 		]);
 
-	const imageWidth = imageDimension(selectedImage?.get("width"));
-	const imageHeight = imageDimension(selectedImage?.get("height"));
+	// A body <img> fallback keeps its own width/height attributes.
+	const fromBodyImage = image !== null && image === firstBodyImage;
+	const imageWidth =
+		imageDimension(selectedImage?.get("width")) ??
+		(fromBodyImage ? imageDimension(firstBodyImageWidth) : null);
+	const imageHeight =
+		imageDimension(selectedImage?.get("height")) ??
+		(fromBodyImage ? imageDimension(firstBodyImageHeight) : null);
 
 	const siteName =
 		getText("og:site_name") ||

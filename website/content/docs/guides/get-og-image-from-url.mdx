@@ -16,7 +16,7 @@ const result = await preview("https://github.com");
 
 result.image; // og:image, as an absolute https URL, or null
 result.imageAlt; // og:image:alt or twitter:image:alt
-result.imageWidth; // og:image:width, when numeric
+result.imageWidth; // og:image:width (or the body <img> width), when numeric
 result.title;
 result.description;
 result.favicon;

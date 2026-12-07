@@ -442,6 +442,27 @@ describe("implicit body detection", () => {
 		const html = `<html><title>T</title><p>text</p><img src="/hero.jpg" width="800" height="600">`;
 		const result = parseHTML(html, BASE, { includeBodyContent: true });
 		expect(result.image).toBe("https://example.com/hero.jpg");
+		expect(result.imageWidth).toBe(800);
+		expect(result.imageHeight).toBe(600);
+	});
+
+	it("keeps body image sizes only when they are plain numbers for the chosen image", () => {
+		const sized = parseHTML(
+			'<head></head><body><img src="/a.jpg" width="120px" height="90"></body>',
+			BASE,
+			{ includeBodyContent: true },
+		);
+		expect(sized.imageWidth).toBeNull();
+		expect(sized.imageHeight).toBe(90);
+
+		const og = parseHTML(
+			'<head><meta property="og:image" content="/og.jpg"></head><body><img src="/b.jpg" width="800" height="600"></body>',
+			BASE,
+			{ includeBodyContent: true },
+		);
+		expect(og.image).toBe("https://example.com/og.jpg");
+		expect(og.imageWidth).toBeNull();
+		expect(og.imageHeight).toBeNull();
 	});
 
 	it("ignores meta tags after the first flow-content element", () => {
