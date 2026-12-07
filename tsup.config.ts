@@ -22,11 +22,22 @@ function externalSubpathPlugin(targets: Record<string, string>) {
 export default defineConfig([
 	{
 		entry: ["src/index.ts"],
-		format: ["esm", "cjs"],
+		format: ["esm"],
 		dts: true,
 		clean: true,
 		splitting: false,
 		treeshake: true,
+	},
+	{
+		// htmlparser2 ships ESM only. Bundle it into the CommonJS build so
+		// require("linkpeek") works where require(esm) is unavailable (Jest).
+		entry: ["src/index.ts"],
+		format: ["cjs"],
+		dts: true,
+		clean: false,
+		splitting: false,
+		treeshake: true,
+		noExternal: ["htmlparser2"],
 	},
 	{
 		entry: ["src/links.ts"],

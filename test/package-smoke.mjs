@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+import { readdirSync, readFileSync } from "node:fs";
+import { builtinModules, createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const esm = await import("../dist/index.js");
@@ -108,4 +109,20 @@ for (const [format, library] of [
 		"https://example.com/",
 	);
 	assert.equal(result.title, "Packed output", `${format} parser behavior`);
+}
+
+// htmlparser2 is ESM-only. CommonJS consumers that can't load ESM through
+// require() (Jest, older bundlers) break if a .cjs file requires it, so the
+// CommonJS builds must only require Node built-ins and their sibling files.
+const distDir = new URL("../dist/", import.meta.url);
+for (const file of readdirSync(distDir).filter((f) => f.endsWith(".cjs"))) {
+	const code = readFileSync(new URL(file, distDir), "utf8");
+	for (const [, specifier] of code.matchAll(/require\(["']([^"']+)["']\)/g)) {
+		assert.ok(
+			specifier.startsWith("node:") ||
+				builtinModules.includes(specifier) ||
+				specifier.startsWith("./"),
+			`dist/${file} must not require "${specifier}"; bundle it into the CommonJS build`,
+		);
+	}
 }

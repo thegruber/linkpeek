@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Fixed
+- `require("linkpeek")` now works under Jest and other CommonJS tools that can't load ES modules through `require()`. htmlparser2 12 ships ESM only, so the CommonJS build now bundles it instead of requiring it. The ESM build is unchanged, and the tarball grows by about 28 kB.
+
 ## 3.4.2 - 2026-12-06
 
 ### Added
