@@ -23,7 +23,7 @@
 - `src/index.ts`: public API (`preview`, `parseHTML`, `presets`, `validateUrl`, `isPrivateHost`, `LinkpeekError`)
 
 ## Agent skills
-- The only skill this repository publishes is `skills/linkpeek/SKILL.md` (it ships in the npm package). Keep third-party skills (UI, animation, design) out of git: `.agents/` and `.claude/` are ignored, because agentskill.sh and `npx skills add thegruber/linkpeek` list every `SKILL.md` in the repository under linkpeek.
+- The only skill this repository publishes is `skills/linkpeek/SKILL.md` (it ships in the npm package). Keep third-party skills (UI, animation, design) out of git: `.agents/skills/` and `.claude/` are ignored, because agentskill.sh and `npx skills add thegruber/linkpeek` list every `SKILL.md` in the repository under linkpeek. To get the docs site's UI and animation skills back in a fresh checkout, run `git archive v3.5.1 .agents/skills .claude/skills | tar -x` (the files land untracked and ignored).
 
 ## Documentation site
 - `website/` is a separate private Next.js + Fumadocs package with its own lockfile, exported statically to GitHub Pages at `https://linkpeek.js.org/` (a free JS.ORG subdomain, listed in js-org/js.org `cnames_active.js`; the custom domain is set in the repository's Pages settings). The old `thegruber.github.io/linkpeek/` URLs redirect there. It never adds dependencies to the published package.

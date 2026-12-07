@@ -12,7 +12,7 @@ output/
 *.tsbuildinfo
 .claude/*
 # Third-party agent skills stay local: skill indexes import every SKILL.md in this repo
-.agents/
+.agents/skills/
 .DS_Store
 *.tgz
 pnpm-lock.yaml

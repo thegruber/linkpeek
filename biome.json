@@ -42,6 +42,7 @@
 			"!output",
 			"!test/fixtures",
 			"!**/.claude",
+			"!**/.agents/skills",
 			"!**/.DS_Store",
 			"!**/*.tgz"
 		]
