@@ -1125,12 +1125,14 @@ function redirectedToOtherOwner(requested: URL, finalUrl: string): boolean {
 		);
 	}
 	if (site === "x.com") {
-		// /<author>/status/<id>; /i/status/<id> and /web/status/<id> are share links
+		// /<author>/status/<id>; /i/status/<id> and /web/status/<id> are share links,
+		// and x.com/@jack/status/20 is the same author as /jack/status/20
+		const author = (segment: string | undefined) => segment?.replace(/^@/, "");
 		return (
 			from[1] === "status" &&
 			to[1] === "status" &&
 			same(from[2], to[2]) &&
-			!same(from[0], to[0]) &&
+			!same(author(from[0]), author(to[0])) &&
 			!["i", "web"].includes(from[0] ?? "")
 		);
 	}

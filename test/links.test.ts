@@ -494,6 +494,7 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 				"https://www.reddit.com/r/diablo4/comments/1d8e8h0/real_title/",
 			"https://www.reddit.com/r/rust/comments/1abcdef/old_slug/":
 				"https://www.reddit.com/r/rust/comments/1abcdef/new_slug/",
+			"https://x.com/@jack/status/22": "https://x.com/jack/status/22",
 			"https://x.com/i/status/1683920951807971329":
 				"https://x.com/vercel/status/1683920951807971329",
 		};
