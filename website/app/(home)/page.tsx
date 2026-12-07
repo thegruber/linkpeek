@@ -71,6 +71,13 @@ const runtimes = [
 	["AI agents and link checks", "/integrations/ai-agents/"],
 ];
 
+// How a preview is read, in the order it happens.
+const reading = [
+	"It requests the page and parses the response while it streams in.",
+	"It collects the title, description, image and favicon tags.",
+	"At the end of the head, or after 30 kB, it cancels the download.",
+];
+
 // What checkLinks() answers for each link. The ones marked `fails` make
 // `npx linkpeek check` exit with 1.
 const verdicts: { status: string; text: string; fails?: boolean }[] = [
@@ -256,12 +263,25 @@ export default async function HomePage() {
 					<h2 className="font-normal text-[clamp(2.25rem,3.6vw,3.5rem)] uppercase leading-[0.92] tracking-[-0.04em]">
 						Reads the head. Skips the rest.
 					</h2>
-					<p className="text-sm text-white/75 leading-relaxed">
-						Most pages keep their preview tags in the <code>&lt;head&gt;</code>.
-						linkpeek parses the response as it streams in and cancels it at{" "}
-						<code>&lt;/head&gt;</code>, so most of a large page is never
-						downloaded or parsed.
-					</p>
+					<div className="grid gap-5">
+						<p className="text-sm text-white/75 leading-relaxed">
+							Most pages keep their preview tags in the{" "}
+							<code>&lt;head&gt;</code>, so that is all linkpeek needs.
+						</p>
+						<ol className="grid text-sm leading-snug">
+							{reading.map((step, index) => (
+								<li
+									key={step}
+									className="grid grid-cols-[2rem_1fr] gap-2 border-white/25 border-t py-3"
+								>
+									<span className="font-mono text-[0.72rem] text-mark leading-[1.6]">
+										0{index + 1}
+									</span>
+									{step}
+								</li>
+							))}
+						</ol>
+					</div>
 				</div>
 				<div className="grid min-w-0 gap-6 px-5 py-10 sm:px-8 lg:col-span-3 lg:py-12">
 					{largest && <StreamDiagram page={largest} />}
@@ -308,7 +328,7 @@ export default async function HomePage() {
 							answer.ts
 						</p>
 						<pre className="m-0 overflow-x-auto bg-fd-card px-5 py-6 font-mono text-[0.74rem] leading-[1.7] sm:px-8 sm:text-[0.8rem]">
-							<code>{checkExample}</code>
+							<code>{tint(checkExample)}</code>
 						</pre>
 					</div>
 					<div className="grid min-w-0 grid-rows-[auto_1fr] border-ink border-b">
@@ -562,6 +582,22 @@ export default async function HomePage() {
 			</footer>
 		</main>
 	);
+}
+
+// Mutes keywords and comments, like the hero's code cell.
+function tint(code: string) {
+	return code
+		.split(/(\/\/.*|\b(?:import|from|const|await|for|of)\b)/)
+		.map((part, index) =>
+			index % 2 ? (
+				// biome-ignore lint/suspicious/noArrayIndexKey: static split of a constant
+				<span key={index} className="text-fd-muted-foreground">
+					{part}
+				</span>
+			) : (
+				part
+			),
+		);
 }
 
 function ArrowIcon() {

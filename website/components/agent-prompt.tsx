@@ -90,7 +90,7 @@ export function AgentPrompt({
 					</button>
 				</div>
 			</div>
-			<pre className="m-0 max-h-[22rem] overflow-auto whitespace-pre-wrap bg-fd-card p-4 font-mono text-[0.78rem] leading-relaxed [overflow-wrap:anywhere]">
+			<pre className="m-0 max-h-[22rem] overflow-auto whitespace-pre-wrap bg-fd-card p-4 pb-10 font-mono text-[0.78rem] leading-relaxed [mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)] [overflow-wrap:anywhere]">
 				{prompt}
 			</pre>
 		</div>
