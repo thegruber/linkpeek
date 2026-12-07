@@ -11,7 +11,8 @@ website/next-env.d.ts
 output/
 *.tsbuildinfo
 .claude/*
-!.claude/skills/
+# Third-party agent skills stay local: skill indexes import every SKILL.md in this repo
+.agents/
 .DS_Store
 *.tgz
 pnpm-lock.yaml
