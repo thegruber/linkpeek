@@ -737,6 +737,37 @@ describe("charset detection", () => {
 		expect(result.html).toBe(page);
 	});
 
+	it.each([
+		[
+			"a meta tag",
+			'<meta http-equiv="Content-Type" content="text/html; charset=Shift_JIS">',
+			"text/html",
+		],
+		["the Content-Type header", "", "text/html; charset=Shift_JIS"],
+	])(
+		"decodes Shift_JIS declared in %s with multi-byte characters split across chunks",
+		async (_, meta, contentType) => {
+			// "阿部寛のホームページ" in Shift_JIS; trail bytes such as 0x7a ("z") and
+			// 0x5b ("[") fall in the ASCII range, so byte-wise decoding garbles it.
+			const title = new Uint8Array([
+				0x88, 0xa2, 0x95, 0x94, 0x8a, 0xb0, 0x82, 0xcc, 0x83, 0x7a, 0x81, 0x5b,
+				0x83, 0x80, 0x83, 0x79, 0x81, 0x5b, 0x83, 0x57,
+			]);
+			const bytes = concatBytes(
+				encoder.encode(`<html><head>${meta}<title>`),
+				title,
+				encoder.encode("</title></head></html>"),
+			);
+			const chunks = Array.from(bytes, (byte) => new Uint8Array([byte]));
+
+			const result = await fetchUrl("https://example.com", {
+				fetch: async () => chunkedBytesResponse(chunks, contentType),
+			});
+
+			expect(result.html).toContain("<title>阿部寛のホームページ</title>");
+		},
+	);
+
 	it("detects UTF-16LE from a byte order mark", async () => {
 		const utf16 = Buffer.from("<html><head><title>Hi</title>", "utf16le");
 		const bytes = concatBytes(

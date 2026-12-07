@@ -2,13 +2,16 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 3.6.0 - 2026-12-07
+
+### Added
+- Two values in the exported `LinkSignal` type: `"generic-title"` and `"redirected-to-other-owner"`. An exhaustive `switch` on `LinkSignal` needs cases for them.
 
 ### Changed
-- `checkLinks()` no longer calls two kinds of made-up links `reachable`. Both now come back `unverifiable`, because one GET cannot confirm them:
-  - A deep path that answers with only the site's name as its title gets the signal `generic-title`. This covers the shells that Medium, YouTube and Reddit serve for posts that don't exist.
+- `checkLinks()` and `checkLinksStream()` no longer calls two kinds of made-up links `reachable`. Both now come back `unverifiable`, because one GET cannot confirm them:
+  - A deep path that answers with only the site's name as its title (or Reddit's own shell title) gets the signal `generic-title`. This covers the shells that Medium, YouTube and Reddit serve for posts that don't exist.
   - A real Reddit post id or X status id under the wrong subreddit or author, which the site redirects to the real owner, gets `redirected-to-other-owner`.
-- Neither case is unlinked by `rewriteLinks()` or fails `npx linkpeek check`. Real articles, videos and posts on these sites stay `reachable`, and so do locale roots like `/en-US/`, truncated heads, and share links like `x.com/i/status/<id>`.
+- Neither case is unlinked by `rewriteLinks()` or fails `npx linkpeek check`. Real articles, videos and posts on these sites stay `reachable`, and so do locale roots like `/en-US/`, truncated heads whose title is just the site's name, and share links like `x.com/i/status/<id>`.
 
 ## 3.5.1 - 2026-12-07
 

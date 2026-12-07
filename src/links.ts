@@ -1028,9 +1028,10 @@ const SUFFIX_LABELS = new Set([
 /**
  * Sites like Medium, YouTube and Reddit answer any deep path with 200 and a
  * generic shell when the content does not exist (or is not served to bots).
- * Fires when the title is only the site's name ("Medium", "- YouTube"), or the
- * name plus a tagline with no description or image ("Reddit - The heart of the
- * internet"). Locale roots like /en-US/ and truncated heads are left alone.
+ * Fires when the title is the site's name with no description ("Medium"), the
+ * name with a stray separator ("- YouTube"), or a known shell title with no
+ * description ("Reddit - The heart of the internet"). Locale roots like /en-US/
+ * are left alone, and so is a truncated head titled with just the name.
  */
 function hasGenericTitle(requested: URL, result: PreviewResult): boolean {
 	const title = result.title?.trim();
