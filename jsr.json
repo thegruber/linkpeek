@@ -16,9 +16,6 @@
 			"jsr.json",
 			"package.json"
 		],
-		"exclude": [
-			"src/cli.ts",
-			"src/bin.ts"
-		]
+		"exclude": ["src/cli.ts", "src/bin.ts"]
 	}
 }
