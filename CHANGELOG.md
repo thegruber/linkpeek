@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Added
 - A `linkpeek` command. `npx linkpeek <url>` prints preview metadata as JSON. `npx linkpeek check README.md docs/*.md` (or piped text) checks every link and exits with 1 when one is dead, a soft 404, or blocked as suspected exfiltration; 403, 429, 5xx and timeouts count as unverifiable. It uses `linkpeek/node`, so DNS pinning and private-address blocking apply (`--allow-private-ips` opts out), escapes control and bidi characters from fetched pages before printing, and adds no dependencies.
+- The AI agents guide and the agent skill show how to give a model a link-metadata tool with the Vercel AI SDK, the Anthropic SDK tool runner and OpenAI function calling (strict mode), built on `preview()` and `sanitizeForAgent()`.
+
+### Changed
+- When the image comes from the first body `<img>` (with `includeBodyContent`), `imageWidth` and `imageHeight` now carry that element's numeric `width` and `height` attributes instead of `null`, so callers don't need an extra request to size it.
 
 ## 3.4.3 - 2026-12-07
 
