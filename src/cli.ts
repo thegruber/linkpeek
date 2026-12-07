@@ -28,7 +28,8 @@ const USAGE = `Usage:
                  [--json] [--timeout <ms>] [--max-links <n>]
                  [--allow-private-ips]
       Check every link in Markdown or text files (or stdin). Exits with 1
-      when a link is dead, a soft 404, or blocked as suspected exfiltration.
+      when a link is dead, a soft 404, or blocked (a private address, an
+      invalid URL or suspected exfiltration).
       403, 429, 5xx, timeouts and pages one request can't confirm (app
       shells, a Reddit or X id under another owner) are unverifiable.
       Fetches at most 500 links per run unless --max-links says otherwise.
