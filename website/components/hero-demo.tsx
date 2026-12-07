@@ -21,6 +21,10 @@ type State =
 
 const ROTATE_MS = 6000;
 
+// False while the server-rendered page is first shown, so nothing "swaps in"
+// on load; true once the demo is running, when content really does change.
+let live = false;
+
 /**
  * The hero: a URL field and the card linkpeek builds from it. It opens on
  * real previews made when the site was built and cycles through them until
@@ -53,29 +57,25 @@ export function HeroDemo({
 	// example shows. Hovering or focusing the demo pauses it.
 	const [paused, setPaused] = useState(false);
 	const [rotating, setRotating] = useState(false);
-	const firstCard = useRef(true);
 	useEffect(() => {
+		live = true;
 		setRotating(
 			examples.length > 1 &&
 				!matchMedia("(prefers-reduced-motion: reduce)").matches,
 		);
 	}, [examples.length]);
-	useEffect(() => {
-		if (state.kind === "example" && state.index > 0) firstCard.current = false;
-		if (state.kind !== "example") firstCard.current = false;
-	}, [state]);
 	// The next example's image is fetched ahead, so its card swaps in complete.
 	const exampleIndex = state.kind === "example" ? state.index : -1;
 	const field = useRef<HTMLInputElement>(null);
+	const shownIndex = useRef(exampleIndex);
 	useEffect(() => {
+		const rotated = shownIndex.current !== exampleIndex;
+		shownIndex.current = exampleIndex;
 		if (exampleIndex < 0 || examples.length < 2) return;
 		const upcoming = examples[(exampleIndex + 1) % examples.length];
 		if (upcoming?.image) new Image().src = upcoming.image;
 		// The URL in the field changes with the card: bridge it the same way.
-		if (
-			exampleIndex > 0 &&
-			!matchMedia("(prefers-reduced-motion: reduce)").matches
-		) {
+		if (rotated && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
 			field.current?.animate(
 				[
 					{ opacity: 0, filter: "blur(2px)" },
@@ -103,6 +103,12 @@ export function HeroDemo({
 				? lastCard.current
 				: example;
 	lastCard.current = card;
+	// A card keeps the entrance it arrived with: the first one unfurls, later
+	// ones swap. Dimming it while loading must not replay either.
+	const entrance = useRef({ url: "", name: "" });
+	if (card && entrance.current.url !== card.url) {
+		entrance.current = { url: card.url, name: live ? "swap" : "unfurl" };
+	}
 	const shownUrl =
 		input ||
 		(state.kind === "loading"
@@ -244,7 +250,7 @@ export function HeroDemo({
 							key={card.url}
 							href={card.url}
 							rel="nofollow noopener noreferrer ugc"
-							className={`${state.kind === "example" && state.index === 0 && firstCard.current ? "unfurl" : "swap"} grid border border-ink bg-fd-background transition-opacity sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${state.kind === "loading" ? "opacity-40" : ""}`}
+							className={`${entrance.current.name} grid border border-ink bg-fd-background transition-opacity sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${state.kind === "loading" ? "opacity-40" : ""}`}
 						>
 							{card.image && (
 								<FadeImage
@@ -253,7 +259,8 @@ export function HeroDemo({
 									width={1200}
 									height={630}
 									referrerPolicy="no-referrer"
-									className="aspect-[1200/630] h-full w-full border-ink border-b bg-fd-muted object-cover sm:border-r sm:border-b-0"
+									frame="block border-ink border-b bg-fd-muted sm:border-r sm:border-b-0"
+									className="aspect-[1200/630] h-full w-full object-cover"
 								/>
 							)}
 							<span className="grid content-center gap-1.5 px-4 py-4">
@@ -289,34 +296,45 @@ export function HeroDemo({
 
 				<p
 					className={`relative flex min-h-11 min-w-0 items-center justify-between gap-4 border-ink border-t px-4 py-3 font-mono text-xs ${state.kind === "error" ? "text-fd-foreground" : "text-fd-muted-foreground"}`}
-					aria-live={state.kind === "example" ? "off" : "polite"}
 				>
+					{/* One live region that never remounts announces the visitor's own
+					    request; the animated text beside it is visual only. */}
+					<span className="sr-only" aria-live="polite" aria-atomic="true">
+						{state.kind === "example" ? "" : status}
+					</span>
 					{/* Rotating examples and errors swap with the card's short blur; the
 					    morph is kept for the visitor's own request, from "Fetching" to
 					    its result. */}
 					{state.kind === "error" || state.kind === "example" ? (
-						<span key={status} className="swap min-w-0" style={late(1)}>
-							{status}
-						</span>
-					) : (
-						<TextMorph
-							as="span"
-							duration={280}
-							ease="cubic-bezier(0.23, 1, 0.32, 1)"
-							respectReducedMotion
+						<Swap
+							key={status}
+							order={state.kind === "error" ? 0 : 1}
+							className="min-w-0"
+							aria-hidden={state.kind === "error" || undefined}
 						>
 							{status}
-						</TextMorph>
+						</Swap>
+					) : (
+						<Swap key="request" order={0} className="min-w-0" aria-hidden>
+							<TextMorph
+								as="span"
+								duration={280}
+								ease="cubic-bezier(0.23, 1, 0.32, 1)"
+								respectReducedMotion
+							>
+								{status}
+							</TextMorph>
+						</Swap>
 					)}
 					{state.kind === "example" && (
 						<>
-							<span
+							<Swap
 								key={`count:${state.index}`}
-								className="swap hidden sm:inline"
-								style={late(2)}
+								order={2}
+								className="hidden sm:inline"
 							>
 								snapshot {state.index + 1}/{examples.length} · {capturedLabel}
-							</span>
+							</Swap>
 							{/* Time until the next example; it stops once the visitor takes over. */}
 							<span
 								key={state.index}
@@ -358,11 +376,11 @@ function CodeCell({
 	// Each value is keyed by its text, so a new card's values swap in one
 	// after another, just behind the card itself.
 	const note = (text: string, order: number) => (
-		<span
+		<Swap
 			key={text}
-			className="swap text-fd-muted-foreground"
-			style={late(order)}
-		>{`// ${text}`}</span>
+			order={order}
+			className="text-fd-muted-foreground"
+		>{`// ${text}`}</Swap>
 	);
 	const lines = card
 		? (
@@ -396,9 +414,9 @@ function CodeCell({
 					<span className="block truncate">
 						<span className="text-fd-muted-foreground">const</span> card ={" "}
 						<span className="text-fd-muted-foreground">await</span> preview(
-						<span key={url} className="swap bg-block" style={late(0)}>
+						<Swap key={url} order={0} className="bg-block">
 							"{url ?? "https://…"}"
-						</span>
+						</Swap>
 						);
 					</span>
 					<span className="block h-[1.7em]" />
@@ -426,9 +444,9 @@ function Checks({ card }: { card: CheckInput }) {
 		<div className="border border-ink font-mono text-[0.7rem]">
 			<p className="flex items-center justify-between gap-3 border-ink border-b px-3 py-2">
 				<span className="uppercase tracking-[0.06em]">Preview tags</span>
-				<span className="swap" style={late(1)}>
+				<Swap order={1}>
 					{found}/{checks.length} found
-				</span>
+				</Swap>
 			</p>
 			<ul className="grid grid-cols-2 gap-px bg-ink sm:grid-cols-3">
 				{checks.map((check, index) => (
@@ -453,9 +471,30 @@ function Checks({ card }: { card: CheckInput }) {
 	);
 }
 
-// Position in the follow-up order after the card: see `.swap` in global.css.
-function late(order: number): React.CSSProperties {
-	return { "--late": order } as React.CSSProperties;
+// Text that follows the card: it swaps in with the card's short blur, `order`
+// steps behind it (see `.swap` in global.css). Whether it animates is fixed
+// when it mounts, so what the server rendered never "swaps in" on load.
+function Swap({
+	order,
+	className = "",
+	children,
+	...rest
+}: {
+	order: number;
+	className?: string;
+	children: React.ReactNode;
+	"aria-hidden"?: boolean;
+}) {
+	const [swap] = useState(() => (live ? "swap " : ""));
+	return (
+		<span
+			{...rest}
+			className={`${swap}${className}`}
+			style={{ "--late": order } as React.CSSProperties}
+		>
+			{children}
+		</span>
+	);
 }
 
 function ago(seconds: number): string {

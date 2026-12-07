@@ -42,13 +42,13 @@ export function InstallCommand({
 				{/* Both labels share one cell; a short blur bridges the swap. */}
 				<span
 					aria-hidden="true"
-					className={`col-start-1 row-start-1 transition-[opacity,filter] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${copied ? "opacity-0 blur-[2px]" : "opacity-100"}`}
+					className={`col-start-1 row-start-1 transition-[opacity,filter,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${copied ? "opacity-0 blur-[2px]" : "opacity-100"}`}
 				>
 					Copy
 				</span>
 				<span
 					aria-hidden="true"
-					className={`col-start-1 row-start-1 transition-[opacity,filter] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${copied ? "opacity-100" : "opacity-0 blur-[2px]"}`}
+					className={`col-start-1 row-start-1 transition-[opacity,filter,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${copied ? "opacity-100" : "opacity-0 blur-[2px]"}`}
 				>
 					Copied
 				</span>

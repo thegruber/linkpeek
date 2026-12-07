@@ -18,6 +18,10 @@ export function Reveal({
 	useEffect(() => {
 		const element = ref.current;
 		if (!element) return;
+		// Already on screen when the page hydrates (a reload restored the
+		// scroll position): it is drawn, so leave it instead of replaying it.
+		const box = element.getBoundingClientRect();
+		if (box.top < innerHeight && box.bottom > 0) return;
 		setVisible("false");
 		const observer = new IntersectionObserver(
 			(entries) => {

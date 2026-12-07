@@ -155,8 +155,11 @@ body {
 	transition-duration: 160ms;
 	transition-timing-function: var(--ease-out);
 }
-.press > * {
-	transition: transform 120ms var(--ease-out);
+/* Layered, so a child's own transition utility (the Copy/Copied swap) wins. */
+@layer components {
+	.press > * {
+		transition: transform 120ms var(--ease-out);
+	}
 }
 .press:active {
 	box-shadow: inset 0 2px 0 rgb(0 0 0 / 0.18);
@@ -231,7 +234,7 @@ body {
 /* Values that follow the card (the code beside it, the counters) swap a beat
    later, in order, so cause and effect read left to right. */
 .swap[style*="--late"] {
-	animation-delay: calc(var(--late) * 40ms + 80ms);
+	animation-delay: calc(var(--late) * 30ms + 50ms);
 	animation-fill-mode: backwards;
 }
 
@@ -245,7 +248,8 @@ body {
 		opacity: 0;
 	}
 }
-.fade-image {
+/* Only the reveal fades: an image is held back at once. */
+.fade-image:not([data-pending]) {
 	transition: opacity 200ms ease;
 }
 .fade-image[data-pending] {
@@ -261,12 +265,16 @@ body {
 	.eyes-rise {
 		animation: eyes-rise 400ms var(--ease-out) 500ms both;
 	}
-	.bars[data-visible="false"] .eyes-rise {
+	/* Inside a diagram they wait for it to be seen, and stay drawn until it
+	   is armed. */
+	.bars .eyes-rise {
 		animation: none;
+	}
+	.bars[data-visible="false"] .eyes-rise {
 		transform: translateY(100%);
 	}
 	.bars[data-visible="true"] .eyes-rise {
-		animation-delay: 450ms;
+		animation: eyes-rise 400ms var(--ease-out) 450ms both;
 	}
 }
 @keyframes eyes-rise {
@@ -315,14 +323,11 @@ body {
 		opacity: 0;
 		clip-path: inset(0 0 100% 0);
 	}
-	to {
-		opacity: 1;
-		clip-path: inset(0 0 0 0);
-	}
 }
 
+/* Fills backwards only, so the card can still dim while a request loads. */
 .unfurl {
-	animation: unfurl 300ms var(--ease-out) 120ms both;
+	animation: unfurl 300ms var(--ease-out) 120ms backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

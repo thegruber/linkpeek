@@ -127,7 +127,7 @@ export default async function HomePage() {
 					</p>
 					<Link
 						href="/quick-start/"
-						className="group flex items-center justify-between font-mono text-[0.72rem] uppercase tracking-[0.06em] hover:text-mark"
+						className="group flex items-center justify-between font-mono text-[0.72rem] uppercase tracking-[0.06em] transition-colors hover:text-mark"
 					>
 						Read the quick start
 						<ArrowIcon />

@@ -143,10 +143,13 @@ export function Dither({
 		const tick = (now: number) => {
 			frame = 0;
 			// The same settle time on 60 Hz and 120 Hz screens.
+			if (!visible) {
+				lastTick = 0;
+				return;
+			}
 			const ease =
 				1 - 0.78 ** (lastTick ? Math.min(64, now - lastTick) / 16.7 : 1);
 			lastTick = now;
-			if (!visible) return;
 			const box = canvas.getBoundingClientRect();
 			pointer.x = clientX - box.left;
 			pointer.y = clientY - box.top;
