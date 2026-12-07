@@ -23,6 +23,10 @@ npm install linkpeek
 deno add jsr:@thegruber/linkpeek
 ```
 
+## Command line
+
+`npx linkpeek <url>` prints preview metadata as JSON. `npx linkpeek check README.md docs/*.md` checks every link in Markdown or text files (or piped stdin) and exits with 1 on `dead`, `soft-404` or `blocked`; `unverifiable` (403, 429, 5xx, timeouts) does not fail. Use it to check links in docs or answers you just wrote. Add `--sources urls.txt` for URLs you actually retrieved and `--json` for machine-readable output.
+
 ## Choose the right entry point
 
 | Environment / Task | Import | Why |

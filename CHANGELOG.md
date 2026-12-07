@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Added
+- A `linkpeek` command. `npx linkpeek <url>` prints preview metadata as JSON. `npx linkpeek check README.md docs/*.md` (or piped text) checks every link and exits with 1 when one is dead, a soft 404, or blocked as suspected exfiltration; 403, 429, 5xx and timeouts count as unverifiable. It uses `linkpeek/node`, so DNS pinning and private-address blocking apply (`--allow-private-ips` opts out), escapes control and bidi characters from fetched pages before printing, and adds no dependencies.
+
 ## 3.4.3 - 2026-12-07
 
 ### Fixed
