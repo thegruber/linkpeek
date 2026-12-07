@@ -250,7 +250,7 @@ parseHTML("<title>Hello</title>", "https://example.com").title; // "Hello"
 - **Provenance first:** URLs matching `sources` resolve in 0 ms as `"cited"` with no outbound request.
 - **Anti-exfiltration guard:** Uncited URLs carrying exfiltration-shaped query strings or credential-bearing path segments are blocked with `SUSPECTED_EXFILTRATION` before opening a socket.
 - **`<head>` soft-404 detection:** Catches HTTP 200 "Not Found" titles, deep-path redirects to `/` or `/404`, and root canonical collapse, returning exact evidence in `signals`.
-- **Honest verdicts:** Separates `"dead"` (`404`, `410`, DNS `ENOTFOUND`) from `"unverifiable"` (`403` WAFs, `429`, `5xx`, timeouts).
+- **Honest verdicts:** Separates `"dead"` (`404`, `410`, DNS `ENOTFOUND`) from `"unverifiable"` (`403` WAFs, `429`, `5xx`, timeouts, generic app shells such as Medium's for a made-up post, and a real Reddit or X id under another subreddit or author).
 
 ```typescript
 import { checkLinksStream } from "linkpeek/node"; // DNS-pinned on Node.js; use "linkpeek/links" on edge

@@ -28,7 +28,10 @@ export interface ExtractedLink {
  * Observational verification status for a link.
  *
  * Designed to avoid false-positive "dead" verdicts on WAFs (403), rate limits
- * (429) or transient timeouts — those report `"unverifiable"`.
+ * (429) or transient timeouts — those report `"unverifiable"`. A 200 response
+ * is also `"unverifiable"` when it cannot confirm the page: a generic app shell
+ * (`"generic-title"`) or a redirect to another owner of the same id
+ * (`"redirected-to-other-owner"`).
  */
 export type LinkCheckStatus =
 	| "cited"
@@ -45,6 +48,10 @@ export type LinkSignal =
 	| "redirected-to-root"
 	| "redirected-to-error"
 	| "canonical-is-root"
+	/** A deep path answered with only the site's name as its title (an app shell such as Medium's or YouTube's). */
+	| "generic-title"
+	/** A Reddit post or X status redirected to the same id under another subreddit or author. */
+	| "redirected-to-other-owner"
 	| "cross-origin-redirect"
 	| "punycode-host"
 	| "invisible-unicode"
@@ -863,6 +870,15 @@ function classifyHttpResult(
 			for (const sig of soft404Signals) addSignal(signals, sig);
 			return "soft-404";
 		}
+		// The page exists, but a single GET cannot confirm it is the one the link claims
+		if (hasGenericTitle(requested, result)) {
+			addSignal(signals, "generic-title");
+			return "unverifiable";
+		}
+		if (redirectedToOtherOwner(requested, result.url)) {
+			addSignal(signals, "redirected-to-other-owner");
+			return "unverifiable";
+		}
 		return "reachable";
 	}
 	return "unverifiable";
@@ -976,6 +992,125 @@ function detectSoft404Signals(
 	}
 
 	return found;
+}
+
+const LOCALE_SEGMENT_PATTERN = /^[a-z]{2}(?:[-_][a-z]{2,4})?$/i;
+const STRAY_SEPARATOR_PATTERN = /^\s*[-–—|:·]|[-–—|:·]\s*$/;
+const BRAND_TITLE_PATTERN = /^(.+?)\s+[-–—|·]\s+(.+)$/;
+
+/**
+ * Sites like Medium, YouTube and Reddit answer any deep path with 200 and a
+ * generic shell when the content does not exist (or is not served to bots).
+ * Fires when the title is only the site's name ("Medium", "- YouTube"), or the
+ * name plus a tagline with no description or image ("Reddit - The heart of the
+ * internet"). Locale roots like /en-US/ and truncated heads are left alone.
+ */
+function hasGenericTitle(requested: URL, result: PreviewResult): boolean {
+	const title = result.title?.trim();
+	if (!title) return false;
+	const segments = requested.pathname.split("/").filter(Boolean);
+	if (segments.length === 0) return false;
+	if (
+		requested.search.length <= 1 &&
+		segments.length <= 2 &&
+		segments.every((segment) => LOCALE_SEGMENT_PATTERN.test(segment))
+	) {
+		return false;
+	}
+
+	const brands = brandNames(requested, result);
+	const noDescription = !result.description && !result.truncated;
+	if (brands.has(compactText(title))) {
+		return noDescription || STRAY_SEPARATOR_PATTERN.test(title);
+	}
+	const brandFirst = BRAND_TITLE_PATTERN.exec(title);
+	return (
+		brandFirst !== null &&
+		noDescription &&
+		!result.image &&
+		brands.has(compactText(brandFirst[1])) &&
+		!brands.has(compactText(brandFirst[2]))
+	);
+}
+
+/** The site's name and its host's main label, compacted ("Medium", "reddit"). */
+function brandNames(requested: URL, result: PreviewResult): Set<string> {
+	const brands = new Set<string>();
+	const siteName = result.siteName.trim();
+	if (siteName && !/^[\w-]+(?:\.[\w-]+)+$/.test(siteName)) {
+		brands.add(compactText(siteName));
+	}
+	for (const hostname of [
+		requested.hostname,
+		safeParseUrl(result.url)?.hostname,
+	]) {
+		const label = hostnameBrand(hostname);
+		if (label) brands.add(label);
+	}
+	brands.delete("");
+	return brands;
+}
+
+function hostnameBrand(hostname: string | undefined): string | null {
+	if (!hostname) return null;
+	const labels = hostname.toLowerCase().split(".");
+	if (labels.length < 2) return null;
+	let label = labels[labels.length - 2];
+	// co.uk, com.au, js.org: the brand sits one label further left
+	if (label.length <= 3 && labels.length >= 3)
+		label = labels[labels.length - 3];
+	return compactText(label);
+}
+
+function compactText(text: string): string {
+	return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+/**
+ * Reddit post ids and X status ids are global: a made-up subreddit or author
+ * with a real id redirects to the real owner's page, which has nothing to do
+ * with the claim the link was written for.
+ */
+function redirectedToOtherOwner(requested: URL, finalUrl: string): boolean {
+	const final = safeParseUrl(finalUrl);
+	if (!final) return false;
+	const site = sameSiteHost(requested.hostname);
+	if (site !== sameSiteHost(final.hostname)) return false;
+	const from = requested.pathname.split("/").filter(Boolean);
+	const to = final.pathname.split("/").filter(Boolean);
+	const same = (a: string | undefined, b: string | undefined) =>
+		a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
+
+	if (site === "reddit.com") {
+		// /r/<subreddit>/comments/<id>/...
+		return (
+			from[0] === "r" &&
+			to[0] === "r" &&
+			from[2] === "comments" &&
+			to[2] === "comments" &&
+			same(from[3], to[3]) &&
+			!same(from[1], to[1]) &&
+			!["all", "popular"].includes(from[1]?.toLowerCase() ?? "")
+		);
+	}
+	if (site === "x.com") {
+		// /<author>/status/<id>; /i/status/<id> and /web/status/<id> are share links
+		return (
+			from[1] === "status" &&
+			to[1] === "status" &&
+			same(from[2], to[2]) &&
+			!same(from[0], to[0]) &&
+			!["i", "web"].includes(from[0]?.toLowerCase() ?? "")
+		);
+	}
+	return false;
+}
+
+function sameSiteHost(hostname: string): string {
+	const host = hostname
+		.toLowerCase()
+		.replace(/^(?:www|m|mobile|old|new)\./, "");
+	return host === "twitter.com" ? "x.com" : host;
 }
 
 // ── Anti-exfiltration heuristics ──

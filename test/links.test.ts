@@ -397,6 +397,136 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 		expect(res.links[3].status).toBe("reachable");
 	});
 
+	it("reports generic app shells on deep paths as unverifiable, not reachable", async () => {
+		// Shapes seen live on 2026-12-07 for made-up Medium, YouTube and Reddit URLs
+		const pages: Record<string, string> = {
+			"https://medium.com/@nobody/made-up-post-1a2b3c4d5e6f":
+				'<head><title>Medium</title><meta property="og:site_name" content="Medium"></head>',
+			"https://www.youtube.com/watch?v=aaaaaaaaaaa":
+				'<head><title>- YouTube</title><meta name="description" content="Enjoy the videos and music you love."></head>',
+			"https://www.reddit.com/r/programming/comments/1zz9qqq/made_up/":
+				"<head><title>Reddit - The heart of the internet</title></head>",
+			// Real pages that must stay reachable
+			"https://medium.com/airbnb-engineering/rearchitecting-5e213efc24d2":
+				'<head><title>Rearchitecting Airbnb’s frontend</title><meta property="og:site_name" content="Medium"><meta name="description" content="Overview"></head>',
+			"https://www.youtube.com/watch?v=dQw4w9WgXcQ":
+				"<head><title>Never Gonna Give You Up - YouTube</title></head>",
+			"https://en.wikipedia.org/wiki/Wikipedia":
+				"<head><title>Wikipedia - Wikipedia</title></head>",
+			"https://en.wikipedia.org/wiki/Wikipedia:About":
+				"<head><title>Wikipedia:About - Wikipedia</title></head>",
+			"https://www.pinterest.com/ideas/":
+				'<head><title>Pinterest</title><meta name="description" content="Discover recipes"></head>',
+			"https://developer.mozilla.org/en-US/":
+				'<head><title>MDN Web Docs</title><meta property="og:site_name" content="MDN Web Docs"></head>',
+			"https://github.com/thegruber/linkpeek":
+				'<head><title>GitHub - thegruber/linkpeek: Fast link previews</title><meta property="og:image" content="https://opengraph.githubassets.com/1/thegruber/linkpeek"></head>',
+		};
+		const fetchMock = vi.fn(async (input: string | URL | Request) => {
+			const html = pages[String(input)];
+			return html ? htmlResponse(html) : htmlResponse("", 404);
+		});
+
+		const res = await checkLinks(Object.keys(pages), { fetchImpl: fetchMock });
+		const byUrl = new Map(res.links.map((link) => [link.url, link]));
+		const verdict = (url: string) => [
+			byUrl.get(url)?.status,
+			byUrl.get(url)?.signals,
+		];
+
+		for (const url of Object.keys(pages).slice(0, 3)) {
+			expect(verdict(url)).toEqual(["unverifiable", ["generic-title"]]);
+		}
+		for (const url of Object.keys(pages).slice(3)) {
+			expect(verdict(url)).toEqual(["reachable", []]);
+		}
+	});
+
+	it("does not treat a generic title as an app shell when the head was truncated", async () => {
+		const fetchMock = vi.fn(async () =>
+			htmlResponse(
+				`<head><title>Reddit - The heart of the internet</title>${'<meta name="x" content="y">'.repeat(2000)}<meta name="description" content="A real post"></head>`,
+			),
+		);
+
+		const res = await checkLinks(
+			["https://www.reddit.com/r/programming/comments/1abcdef/real_post/"],
+			{ fetchImpl: fetchMock },
+		);
+
+		expect(res.links[0].preview?.truncated).toBe(true);
+		expect(res.links[0].status).toBe("reachable");
+	});
+
+	it("reports a real Reddit or X id under a different subreddit or author as unverifiable", async () => {
+		const redirects: Record<string, string> = {
+			"https://www.reddit.com/r/programming/comments/1hd1i5a/made_up/":
+				"https://www.reddit.com/r/AskHistorians/comments/1hd1i5a/real_title/",
+			"https://twitter.com/madeupuser/status/20":
+				"https://x.com/jack/status/20",
+			// Legitimate redirects that must stay reachable
+			"https://www.reddit.com/r/all/comments/1d8e8h0/":
+				"https://www.reddit.com/r/diablo4/comments/1d8e8h0/real_title/",
+			"https://www.reddit.com/r/rust/comments/1abcdef/old_slug/":
+				"https://www.reddit.com/r/rust/comments/1abcdef/new_slug/",
+			"https://x.com/i/status/1683920951807971329":
+				"https://x.com/vercel/status/1683920951807971329",
+			"https://github.com/kubernetes/kubernetes/pull/100000":
+				"https://github.com/kubernetes/kubernetes/issues/100000",
+			"https://users.rust-lang.org/t/topic/100000":
+				"https://users.rust-lang.org/t/real-title/100000",
+		};
+		const fetchMock = vi.fn(async (input: string | URL | Request) => {
+			const url = String(input);
+			const location = redirects[url];
+			if (location) {
+				return new Response(null, { status: 301, headers: { location } });
+			}
+			return htmlResponse(
+				'<head><title>A real post</title><meta name="description" content="Real content"></head>',
+			);
+		});
+
+		const res = await checkLinks(Object.keys(redirects), {
+			fetchImpl: fetchMock,
+		});
+
+		expect(res.links[0].status).toBe("unverifiable");
+		expect(res.links[0].signals).toEqual(["redirected-to-other-owner"]);
+		expect(res.links[1].status).toBe("unverifiable");
+		expect(res.links[1].signals).toEqual([
+			"cross-origin-redirect",
+			"redirected-to-other-owner",
+		]);
+		for (const link of res.links.slice(2)) {
+			expect([link.url, link.status, link.signals]).toEqual([
+				link.url,
+				"reachable",
+				[],
+			]);
+		}
+	});
+
+	it("keeps a soft-404 verdict when an app-shell signal also applies", async () => {
+		const fetchMock = vi.fn(async (input: string | URL | Request) => {
+			const url = String(input);
+			if (url === "https://medium.com/@nobody/made-up-post-1a2b3c4d5e6f") {
+				return new Response(null, { status: 302, headers: { location: "/" } });
+			}
+			return htmlResponse(
+				'<head><title>Medium</title><meta property="og:site_name" content="Medium"></head>',
+			);
+		});
+
+		const res = await checkLinks(
+			["https://medium.com/@nobody/made-up-post-1a2b3c4d5e6f"],
+			{ fetchImpl: fetchMock },
+		);
+
+		expect(res.links[0].status).toBe("soft-404");
+		expect(res.links[0].signals).toContain("redirected-to-root");
+	});
+
 	it("separates dead (404/410/ENOTFOUND) from unverifiable (403 WAF, 429, 500)", async () => {
 		const fetchMock = vi.fn(async (input: string | URL | Request) => {
 			const url = String(input);
