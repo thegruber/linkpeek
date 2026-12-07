@@ -139,8 +139,13 @@ export function Dither({
 		// or the pupils are still settling, so an idle page costs nothing.
 		let clientX = -9999;
 		let clientY = -9999;
-		const tick = () => {
+		let lastTick = 0;
+		const tick = (now: number) => {
 			frame = 0;
+			// The same settle time on 60 Hz and 120 Hz screens.
+			const ease =
+				1 - 0.78 ** (lastTick ? Math.min(64, now - lastTick) / 16.7 : 1);
+			lastTick = now;
 			if (!visible) return;
 			const box = canvas.getBoundingClientRect();
 			pointer.x = clientX - box.left;
@@ -152,11 +157,13 @@ export function Dither({
 			const pull = Math.min(1, distance / 400);
 			target.x = (dx / distance) * 5.5 * pull;
 			target.y = Math.min(3, 2.5 + (dy / distance) * 4 * pull);
-			pupil.x += (target.x - pupil.x) * 0.22;
-			pupil.y += (target.y - pupil.y) * 0.22;
+			pupil.x += (target.x - pupil.x) * ease;
+			pupil.y += (target.y - pupil.y) * ease;
 			draw(0);
 			if (Math.abs(target.x - pupil.x) + Math.abs(target.y - pupil.y) > 0.05) {
 				frame = requestAnimationFrame(tick);
+			} else {
+				lastTick = 0;
 			}
 		};
 		const schedule = () => {

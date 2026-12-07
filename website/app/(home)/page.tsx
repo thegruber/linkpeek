@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type React from "react";
 import { AgentPromptBlock } from "@/components/agent-prompt-block";
 import { BenchmarkChart } from "@/components/benchmarks";
 import { Dither } from "@/components/dither";
@@ -8,6 +9,7 @@ import { HeroDemo } from "@/components/hero-demo";
 import { InstallCommand } from "@/components/install-command";
 import { Logo } from "@/components/logo";
 import { RollingFigure } from "@/components/motion-text";
+import { Reveal } from "@/components/reveal";
 import { Showcase } from "@/components/showcase";
 import { StreamDiagram } from "@/components/stream-diagram";
 import { tiles } from "@/lib/benchmarks";
@@ -193,7 +195,7 @@ export default async function HomePage() {
 								/>
 								<span className="text-sm leading-snug">{tile.label}</span>
 							</span>
-							<span className="grid gap-2" aria-hidden="true">
+							<Reveal className="grid gap-2" hidden>
 								{tile.bars.map((bar, row) => (
 									<span key={bar.name} className="grid gap-1">
 										<span className="flex justify-between gap-3 font-mono text-[0.68rem] text-fd-muted-foreground">
@@ -202,15 +204,18 @@ export default async function HomePage() {
 										</span>
 										<span className="block h-1.5 bg-fd-muted">
 											<span
-												className={`bars-tile block h-full ${row === 0 ? "bg-mark" : "bg-shape"}`}
-												style={{
-													width: `${Math.max(1.5, (bar.value / max) * 100)}%`,
-												}}
+												className={`bar block h-full ${row === 0 ? "bg-mark" : "bg-shape"}`}
+												style={
+													{
+														"--i": row,
+														width: `${Math.max(1.5, (bar.value / max) * 100)}%`,
+													} as React.CSSProperties
+												}
 											/>
 										</span>
 									</span>
 								))}
-							</span>
+							</Reveal>
 						</Link>
 					);
 				})}

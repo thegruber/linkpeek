@@ -2,6 +2,7 @@
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { TextMorph } from "torph/react";
+import { FadeImage } from "@/components/fade-image";
 import { PeekingEyes } from "@/components/gaze";
 import { type CheckInput, previewChecks } from "@/lib/preview-checks";
 import { previewApi } from "@/lib/shared";
@@ -63,6 +64,27 @@ export function HeroDemo({
 		if (state.kind === "example" && state.index > 0) firstCard.current = false;
 		if (state.kind !== "example") firstCard.current = false;
 	}, [state]);
+	// The next example's image is fetched ahead, so its card swaps in complete.
+	const exampleIndex = state.kind === "example" ? state.index : -1;
+	const field = useRef<HTMLInputElement>(null);
+	useEffect(() => {
+		if (exampleIndex < 0 || examples.length < 2) return;
+		const upcoming = examples[(exampleIndex + 1) % examples.length];
+		if (upcoming?.image) new Image().src = upcoming.image;
+		// The URL in the field changes with the card: bridge it the same way.
+		if (
+			exampleIndex > 0 &&
+			!matchMedia("(prefers-reduced-motion: reduce)").matches
+		) {
+			field.current?.animate(
+				[
+					{ opacity: 0, filter: "blur(2px)" },
+					{ opacity: 1, filter: "none" },
+				],
+				{ duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+			);
+		}
+	}, [exampleIndex, examples]);
 	const next = () => {
 		if (touched.current) return;
 		setState((current) =>
@@ -179,6 +201,7 @@ export function HeroDemo({
 					</label>
 					<input
 						id="try-url"
+						ref={field}
 						type="text"
 						inputMode="url"
 						autoComplete="url"
@@ -196,7 +219,7 @@ export function HeroDemo({
 					<button
 						type="submit"
 						disabled={state.kind === "loading"}
-						className="press group flex min-h-14 items-center justify-between gap-3 bg-mark px-5 font-mono text-[0.72rem] text-ink uppercase tracking-[0.06em] transition-[background-color,color,transform] hover:bg-ink hover:text-white disabled:opacity-60 lg:w-40"
+						className="press group flex min-h-14 items-center justify-between gap-3 bg-mark px-5 font-mono text-[0.72rem] text-ink uppercase tracking-[0.06em] transition-[background-color,color,transform,opacity] hover:bg-ink hover:text-white disabled:opacity-60 lg:w-40"
 					>
 						Preview
 						<svg
@@ -224,16 +247,12 @@ export function HeroDemo({
 							className={`${state.kind === "example" && state.index === 0 && firstCard.current ? "unfurl" : "swap"} grid border border-ink bg-fd-background transition-opacity sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${state.kind === "loading" ? "opacity-40" : ""}`}
 						>
 							{card.image && (
-								// biome-ignore lint/performance/noImgElement: third-party Open Graph images
-								<img
+								<FadeImage
 									src={card.image}
 									alt=""
 									width={1200}
 									height={630}
 									referrerPolicy="no-referrer"
-									onError={(event) => {
-										event.currentTarget.hidden = true;
-									}}
 									className="aspect-[1200/630] h-full w-full border-ink border-b bg-fd-muted object-cover sm:border-r sm:border-b-0"
 								/>
 							)}
@@ -254,26 +273,31 @@ export function HeroDemo({
 					) : null}
 					{card && <Checks key={`checks:${card.url}`} card={card} />}
 					{!card && (
-						<div className="grid aspect-[1200/630] place-items-center border border-rule border-dashed text-fd-muted-foreground text-sm">
+						<div className="swap grid aspect-[1200/630] place-items-center border border-rule border-dashed text-fd-muted-foreground text-sm">
 							The preview card appears here.
 						</div>
 					)}
 					{/* The brand's eyes peek over the status line and read while linkpeek fetches. */}
-					<PeekingEyes
-						outline="var(--color-ink)"
-						scanning={state.kind === "loading"}
-						className="absolute right-4 bottom-0 w-12 translate-y-px sm:right-6 sm:w-16"
-					/>
+					<div className="eyes-clip absolute right-4 bottom-0 w-12 translate-y-px sm:right-6 sm:w-16">
+						<PeekingEyes
+							outline="var(--color-ink)"
+							scanning={state.kind === "loading"}
+							className="eyes-rise block w-full"
+						/>
+					</div>
 				</div>
 
 				<p
 					className={`relative flex min-h-11 min-w-0 items-center justify-between gap-4 border-ink border-t px-4 py-3 font-mono text-xs ${state.kind === "error" ? "text-fd-foreground" : "text-fd-muted-foreground"}`}
 					aria-live={state.kind === "example" ? "off" : "polite"}
 				>
-					{/* Rotating examples and errors swap plainly; the morph is kept for
-					    the visitor's own request, from "Fetching" to its result. */}
+					{/* Rotating examples and errors swap with the card's short blur; the
+					    morph is kept for the visitor's own request, from "Fetching" to
+					    its result. */}
 					{state.kind === "error" || state.kind === "example" ? (
-						<span className="min-w-0">{status}</span>
+						<span key={status} className="swap min-w-0" style={late(1)}>
+							{status}
+						</span>
 					) : (
 						<TextMorph
 							as="span"
@@ -286,7 +310,11 @@ export function HeroDemo({
 					)}
 					{state.kind === "example" && (
 						<>
-							<span className="hidden sm:inline">
+							<span
+								key={`count:${state.index}`}
+								className="swap hidden sm:inline"
+								style={late(2)}
+							>
 								snapshot {state.index + 1}/{examples.length} · {capturedLabel}
 							</span>
 							{/* Time until the next example; it stops once the visitor takes over. */}
@@ -327,8 +355,14 @@ function CodeCell({
 	error: string | undefined;
 }) {
 	// Always three lines, so the cell keeps its height between states.
-	const note = (text: string) => (
-		<span className="text-fd-muted-foreground">{`// ${text}`}</span>
+	// Each value is keyed by its text, so a new card's values swap in one
+	// after another, just behind the card itself.
+	const note = (text: string, order: number) => (
+		<span
+			key={text}
+			className="swap text-fd-muted-foreground"
+			style={late(order)}
+		>{`// ${text}`}</span>
 	);
 	const lines = card
 		? (
@@ -337,13 +371,13 @@ function CodeCell({
 					["description", card.description],
 					["image", card.image],
 				] as const
-			).map(([key, value]) => (
+			).map(([key, value], index) => (
 				<>
 					{`card.${key.padEnd(12, "\u00a0")}`}
-					{note(value === null ? "null" : JSON.stringify(value))}
+					{note(value === null ? "null" : JSON.stringify(value), index + 1)}
 				</>
 			))
-		: [note(error ?? "reading the <head>…"), null, null];
+		: [note(error ?? "reading the <head>…", 1), null, null];
 	return (
 		<div
 			className={`flex min-w-0 flex-col justify-center gap-4 px-5 py-7 sm:px-8 ${className}`}
@@ -362,7 +396,10 @@ function CodeCell({
 					<span className="block truncate">
 						<span className="text-fd-muted-foreground">const</span> card ={" "}
 						<span className="text-fd-muted-foreground">await</span> preview(
-						<span className="bg-block">"{url ?? "https://…"}"</span>);
+						<span key={url} className="swap bg-block" style={late(0)}>
+							"{url ?? "https://…"}"
+						</span>
+						);
 					</span>
 					<span className="block h-[1.7em]" />
 					{lines.map((line, index) => (
@@ -389,7 +426,7 @@ function Checks({ card }: { card: CheckInput }) {
 		<div className="border border-ink font-mono text-[0.7rem]">
 			<p className="flex items-center justify-between gap-3 border-ink border-b px-3 py-2">
 				<span className="uppercase tracking-[0.06em]">Preview tags</span>
-				<span>
+				<span className="swap" style={late(1)}>
 					{found}/{checks.length} found
 				</span>
 			</p>
@@ -414,6 +451,11 @@ function Checks({ card }: { card: CheckInput }) {
 			</ul>
 		</div>
 	);
+}
+
+// Position in the follow-up order after the card: see `.swap` in global.css.
+function late(order: number): React.CSSProperties {
+	return { "--late": order } as React.CSSProperties;
 }
 
 function ago(seconds: number): string {

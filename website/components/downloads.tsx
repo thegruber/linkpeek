@@ -46,7 +46,7 @@ export function Downloads() {
 	return (
 		<a
 			href={npmUrl}
-			className="inline-flex items-center gap-2 hover:text-fd-foreground"
+			className="fade-in inline-flex items-center gap-2 hover:text-fd-foreground"
 		>
 			<Sparkline weeks={state.weeks} />
 			<span>

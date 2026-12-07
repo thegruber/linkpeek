@@ -1,3 +1,4 @@
+import { FadeImage } from "@/components/fade-image";
 import { ShowcaseStrip } from "@/components/showcase-strip";
 import { capturedLabel, type ShowcaseCard, showcase } from "@/lib/showcase";
 
@@ -41,8 +42,7 @@ function Card({ card }: { card: ShowcaseCard }) {
 				className="cell group/card block h-full"
 			>
 				<span className="block overflow-hidden border-rule border-b bg-fd-muted">
-					{/* biome-ignore lint/performance/noImgElement: third-party Open Graph images */}
-					<img
+					<FadeImage
 						src={card.image}
 						alt=""
 						width={1200}

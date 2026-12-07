@@ -228,6 +228,86 @@ body {
 		filter: blur(2px);
 	}
 }
+/* Values that follow the card (the code beside it, the counters) swap a beat
+   later, in order, so cause and effect read left to right. */
+.swap[style*="--late"] {
+	animation-delay: calc(var(--late) * 40ms + 80ms);
+	animation-fill-mode: backwards;
+}
+
+/* Late arrivals (live npm figures, images that finish loading) fade in
+   instead of popping. Opacity only, so it also runs under reduced motion. */
+.fade-in {
+	animation: fade-in 200ms ease both;
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+.fade-image {
+	transition: opacity 200ms ease;
+}
+.fade-image[data-pending] {
+	opacity: 0;
+}
+
+/* The mark's gesture: the eyes rise over the edge they sit on, once. The
+   wrapper clips them, so they come up from behind the edge. */
+.eyes-clip {
+	overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.eyes-rise {
+		animation: eyes-rise 400ms var(--ease-out) 500ms both;
+	}
+	.bars[data-visible="false"] .eyes-rise {
+		animation: none;
+		transform: translateY(100%);
+	}
+	.bars[data-visible="true"] .eyes-rise {
+		animation-delay: 450ms;
+	}
+}
+@keyframes eyes-rise {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+/* Stream diagram, told once when it scrolls into view: the head is read,
+   the stream is cut at </head>, the body fades back as never downloaded,
+   and the eyes come up at the cut. */
+.stream-cut {
+	transform-origin: center top;
+}
+.stream-body {
+	opacity: 0.45;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.bars[data-visible="false"] .stream-cut {
+		transform: scaleY(0);
+	}
+	.bars[data-visible="false"] .stream-body {
+		opacity: 1;
+	}
+	.bars[data-visible="true"] .stream-cut {
+		animation: cut-drop 200ms var(--ease-out) 250ms both;
+	}
+	.bars[data-visible="true"] .stream-body {
+		animation: body-fade 400ms ease 450ms both;
+	}
+}
+@keyframes cut-drop {
+	from {
+		transform: scaleY(0);
+	}
+}
+@keyframes body-fade {
+	from {
+		opacity: 1;
+	}
+}
 
 /* The hero URL unfurls into its card. */
 @keyframes unfurl {
@@ -424,7 +504,7 @@ a[href="#nd-page"].sr-only:focus-visible {
  *   under the text on hover and marks the current page.
  * - .cell: grid cells and rows. A pale orange fill sweeps in from the left
  *   and the arrow (.cell-arrow) steps forward.
- * - .press: buttons scale to 0.97 while pressed.
+ * - .press: buttons sink in place while pressed (inner shadow, label 1px down).
  * Hover is gated to fine pointers; reduced motion swaps movement for fades.
  */
 .u-line {

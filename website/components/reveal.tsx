@@ -1,14 +1,17 @@
 "use client";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-// Marks its child chart visible once it scrolls into view, so the bars grow
-// when the reader reaches the data. Without JavaScript the bars are drawn.
+// Marks its child chart or diagram visible once it scrolls into view, so the
+// bars grow when the reader reaches the data. Without JavaScript the bars are drawn.
 export function Reveal({
 	children,
 	className,
+	hidden,
 }: {
 	children: ReactNode;
 	className?: string;
+	/** Decorative content: hidden from assistive technology. */
+	hidden?: boolean;
 }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const [visible, setVisible] = useState<"unset" | "false" | "true">("unset");
@@ -33,6 +36,7 @@ export function Reveal({
 			ref={ref}
 			className={`bars ${className ?? ""}`}
 			data-visible={visible === "unset" ? undefined : visible}
+			aria-hidden={hidden || undefined}
 		>
 			{children}
 		</div>
