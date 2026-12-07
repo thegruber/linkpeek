@@ -871,15 +871,11 @@ function classifyHttpResult(
 			return "soft-404";
 		}
 		// The page exists, but a single GET cannot confirm it is the one the link claims
-		if (hasGenericTitle(requested, result)) {
-			addSignal(signals, "generic-title");
-			return "unverifiable";
-		}
-		if (redirectedToOtherOwner(requested, result.url)) {
-			addSignal(signals, "redirected-to-other-owner");
-			return "unverifiable";
-		}
-		return "reachable";
+		const genericTitle = hasGenericTitle(requested, result);
+		const otherOwner = redirectedToOtherOwner(requested, result.url);
+		if (genericTitle) addSignal(signals, "generic-title");
+		if (otherOwner) addSignal(signals, "redirected-to-other-owner");
+		return genericTitle || otherOwner ? "unverifiable" : "reachable";
 	}
 	return "unverifiable";
 }
@@ -994,7 +990,8 @@ function detectSoft404Signals(
 	return found;
 }
 
-const LOCALE_SEGMENT_PATTERN = /^[a-z]{2}(?:[-_][a-z]{2,4})?$/i;
+// en, en-US, es-419, zh-Hans-CN
+const LOCALE_SEGMENT_PATTERN = /^[a-z]{2}(?:[-_](?:[a-z]{2,4}|\d{3}))*$/i;
 // Both run on a trimmed title. Fixed-width, so they stay linear on long titles.
 const STRAY_SEPARATOR_PATTERN = /^[-–—|:·]|[-–—|:·]$/;
 // Only dashes: "|" and "·" usually come before the site name ("Y Combinator | Hacker News")
@@ -1038,6 +1035,8 @@ function hasGenericTitle(requested: URL, result: PreviewResult): boolean {
 	if (!title) return false;
 	const segments = requested.pathname.split("/").filter(Boolean);
 	if (segments.length === 0) return false;
+	// A redirect to a homepage (e.g. /blog → blog.example.com/) is not a shell
+	if (!hasNonRootPath(safeParseUrl(result.url)?.pathname ?? "/")) return false;
 	if (
 		requested.search.length <= 1 &&
 		segments.length <= 2 &&
@@ -1066,11 +1065,8 @@ function hasGenericTitle(requested: URL, result: PreviewResult): boolean {
 function brandNames(requested: URL, result: PreviewResult): Set<string> {
 	const brands = new Set<string>();
 	const siteName = result.siteName.trim();
-	if (
-		siteName &&
-		!/^[\w-]+(?:\.[\w-]+)+$/.test(siteName) &&
-		!GENERIC_SITE_NAMES.has(compactText(siteName))
-	) {
+	// May be the hostname fallback ("reddit.com"); its compact form is harmless
+	if (siteName && !GENERIC_SITE_NAMES.has(compactText(siteName))) {
 		brands.add(compactText(siteName));
 	}
 	for (const hostname of [
@@ -1087,7 +1083,7 @@ function brandNames(requested: URL, result: PreviewResult): Set<string> {
 function hostnameBrand(hostname: string | undefined): string | null {
 	if (!hostname) return null;
 	if (/^[\d.]+$/.test(hostname) || hostname.includes(":")) return null;
-	const labels = hostname.toLowerCase().split(".");
+	const labels = hostname.toLowerCase().replace(/\.$/, "").split(".");
 	if (labels.length < 2) return null;
 	let label = labels[labels.length - 2];
 	if (SUFFIX_LABELS.has(label) && labels.length >= 3) {
@@ -1097,7 +1093,10 @@ function hostnameBrand(hostname: string | undefined): string | null {
 }
 
 function compactText(text: string): string {
-	return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+	return text
+		.normalize("NFKC")
+		.toLowerCase()
+		.replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
 }
 
 /**
@@ -1110,10 +1109,11 @@ function redirectedToOtherOwner(requested: URL, finalUrl: string): boolean {
 	if (!final) return false;
 	const site = sameSiteHost(requested.hostname);
 	if (site !== sameSiteHost(final.hostname)) return false;
-	const from = requested.pathname.split("/").filter(Boolean);
-	const to = final.pathname.split("/").filter(Boolean);
+	// Both sites route these paths case-insensitively
+	const from = requested.pathname.toLowerCase().split("/").filter(Boolean);
+	const to = final.pathname.toLowerCase().split("/").filter(Boolean);
 	const same = (a: string | undefined, b: string | undefined) =>
-		a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
+		a !== undefined && a === b;
 
 	if (site === "reddit.com") {
 		// /r/<subreddit>/comments/<id>/...
@@ -1124,7 +1124,7 @@ function redirectedToOtherOwner(requested: URL, finalUrl: string): boolean {
 			to[2] === "comments" &&
 			same(from[3], to[3]) &&
 			!same(from[1], to[1]) &&
-			!["all", "popular"].includes(from[1]?.toLowerCase() ?? "")
+			!["all", "popular"].includes(from[1] ?? "")
 		);
 	}
 	if (site === "x.com") {
@@ -1134,7 +1134,7 @@ function redirectedToOtherOwner(requested: URL, finalUrl: string): boolean {
 			to[1] === "status" &&
 			same(from[2], to[2]) &&
 			!same(from[0], to[0]) &&
-			!["i", "web"].includes(from[0]?.toLowerCase() ?? "")
+			!["i", "web"].includes(from[0] ?? "")
 		);
 	}
 	return false;
@@ -1143,7 +1143,7 @@ function redirectedToOtherOwner(requested: URL, finalUrl: string): boolean {
 function sameSiteHost(hostname: string): string {
 	const host = hostname
 		.toLowerCase()
-		.replace(/^(?:www|m|mobile|old|new|np|amp|i)\./, "");
+		.replace(/^(?:www|m|mobile|old|new|np|sh|amp|i)\./, "");
 	return host === "twitter.com" ? "x.com" : host;
 }
 

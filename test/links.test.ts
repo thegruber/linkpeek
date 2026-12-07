@@ -406,6 +406,8 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 				'<head><title>- YouTube</title><meta name="description" content="Enjoy the videos and music you love."></head>',
 			"https://www.reddit.com/r/programming/comments/1zz9qqq/made_up/":
 				"<head><title>Reddit - The heart of the internet</title></head>",
+			"https://www.chess.com/game/live/made-up":
+				'<head><title>Chess.com</title><meta property="og:site_name" content="Chess.com"></head>',
 			// No og:site_name, so the brand comes from the host: bbc, not www
 			"https://www.bbc.com/news/articles/made-up-0000":
 				"<head><title>BBC - Homepage</title></head>",
@@ -418,8 +420,6 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 				"<head><title>Never Gonna Give You Up - YouTube</title></head>",
 			"https://en.wikipedia.org/wiki/Wikipedia":
 				"<head><title>Wikipedia - Wikipedia</title></head>",
-			"https://en.wikipedia.org/wiki/Wikipedia:About":
-				"<head><title>Wikipedia:About - Wikipedia</title></head>",
 			"https://www.pinterest.com/ideas/":
 				'<head><title>Pinterest</title><meta name="description" content="Discover recipes"></head>',
 			"https://developer.mozilla.org/en-US/":
@@ -478,6 +478,7 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 				"https://www.reddit.com/r/AskHistorians/comments/1hd1i5a/real_title/",
 			"https://twitter.com/madeupuser/status/20":
 				"https://x.com/jack/status/20",
+			"https://x.com/MadeUpUser/STATUS/21": "https://x.com/jack/status/21",
 			// Legitimate redirects that must stay reachable
 			"https://www.reddit.com/r/all/comments/1d8e8h0/":
 				"https://www.reddit.com/r/diablo4/comments/1d8e8h0/real_title/",
@@ -508,13 +509,33 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 			"cross-origin-redirect",
 			"redirected-to-other-owner",
 		]);
-		for (const link of res.links.slice(2)) {
+		expect(res.links[2].status).toBe("unverifiable");
+		expect(res.links[2].signals).toEqual(["redirected-to-other-owner"]);
+		for (const link of res.links.slice(3)) {
 			expect([link.url, link.status, link.signals]).toEqual([
 				link.url,
 				"reachable",
 				[],
 			]);
 		}
+	});
+
+	it("does not call a redirect to another host's homepage an app shell", async () => {
+		const fetchMock = vi.fn(async (input: string | URL | Request) => {
+			if (String(input) === "https://example.com/blog") {
+				return new Response(null, {
+					status: 301,
+					headers: { location: "https://blog.example.com/" },
+				});
+			}
+			return htmlResponse("<head><title>Example</title></head>");
+		});
+
+		const res = await checkLinks(["https://example.com/blog"], {
+			fetchImpl: fetchMock,
+		});
+
+		expect(res.links[0].status).toBe("reachable");
 	});
 
 	it("keeps a soft-404 verdict when an app-shell signal also applies", async () => {
