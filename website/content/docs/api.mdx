@@ -198,7 +198,7 @@ const { links, summary } = await checkLinks(answer, {
 | `soft-404` | The server answered, but the page says not found, redirects to the root or an error page, or its canonical is the root. |
 | `dead` | 404, 410, or the host does not resolve. |
 | `unverifiable` | 403, 429, 5xx, a timeout, or a page one request can't confirm. |
-| `blocked` | Refused before fetching; `errorCode` says why. |
+| `blocked` | Refused; `errorCode` says why. |
 | `not-in-sources` | Not in `sources`, with `fetch: "never"`. |
 
 `errorCode` is a `LinkpeekErrorCode`, `"SUSPECTED_EXFILTRATION"` or `"DISALLOWED_HOST"`. `signals` lists the evidence: `title-not-found`, `redirected-to-root`, `redirected-to-error`, `canonical-is-root`, `generic-title`, `redirected-to-other-owner`, `cross-origin-redirect`, `punycode-host`, `invisible-unicode` and `max-links-exceeded`.

@@ -23,7 +23,7 @@ export function InstallCommand({
 			>
 				$
 			</span>
-			<code className="flex min-w-0 flex-1 items-center overflow-x-auto whitespace-nowrap px-3 py-3 [scrollbar-width:none]">
+			<code className="flex min-w-0 flex-1 items-center px-3 py-3 [overflow-wrap:anywhere] sm:overflow-x-auto sm:whitespace-nowrap sm:[scrollbar-width:none]">
 				{command}
 			</code>
 			<button

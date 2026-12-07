@@ -30,7 +30,7 @@ export function StreamDiagram({ page }: { page: ShowcaseCard }) {
 					<div className="h-8 bg-fd-muted">
 						<div className="bar h-full bg-bar" aria-hidden="true" />
 					</div>
-					<p className="mt-6 flex min-h-8 items-end pl-[4.5rem]">linkpeek</p>
+					<p className="mt-6 flex min-h-8 items-end justify-end">linkpeek</p>
 					<div className="relative h-8">
 						<div
 							aria-hidden="true"

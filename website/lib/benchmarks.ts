@@ -36,7 +36,7 @@ const smallMeans = Object.fromEntries(
 			small.length,
 	]),
 );
-const smallRange = `${formatKB(Math.min(...small.map((f) => f.bytes)))}–${formatKB(Math.max(...small.map((f) => f.bytes)))}`;
+export const smallRange = `${formatKB(Math.min(...small.map((f) => f.bytes)))}–${formatKB(Math.max(...small.map((f) => f.bytes)))}`;
 
 export const benchmarkDate = formatDate(data.date);
 export const benchmarkMethod = data.method;

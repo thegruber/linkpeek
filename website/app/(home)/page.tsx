@@ -11,7 +11,7 @@ import { Logo } from "@/components/logo";
 import { RollingFigure } from "@/components/motion-text";
 import { Reveal } from "@/components/reveal";
 import { StreamDiagram } from "@/components/stream-diagram";
-import { chart, SELF, tiles } from "@/lib/benchmarks";
+import { chart, SELF, smallRange, tiles } from "@/lib/benchmarks";
 import {
 	appName,
 	author,
@@ -82,7 +82,10 @@ const reading = [
 // `npx linkpeek check` exit with 1.
 const verdicts: { status: string; text: string; fails?: boolean }[] = [
 	{ status: "cited", text: "It is in your sources. No request is made." },
-	{ status: "reachable", text: "Fetched, and the page is really there." },
+	{
+		status: "reachable",
+		text: "Fetched, and nothing says the page is missing.",
+	},
 	{
 		status: "soft-404",
 		text: "Answers 200, but the title says not found or it redirects to the homepage.",
@@ -95,16 +98,17 @@ const verdicts: { status: string; text: string; fails?: boolean }[] = [
 	},
 	{
 		status: "blocked",
-		text: "A private address, or a query string shaped like a leaked secret. Never fetched.",
+		text: "Refused: a private address, an invalid URL, or a URL shaped like a leaked secret.",
 		fails: true,
 	},
 	{
 		status: "unverifiable",
-		text: "403, 429, a timeout or an app shell. Not called dead.",
+		text: "403, 429, 5xx, a timeout or an app shell. Not called dead.",
 	},
 ];
 
-const checkExample = `import { checkLinks } from "linkpeek/links";
+const checkExample = `// On Node.js. Elsewhere: "linkpeek/links"
+import { checkLinks } from "linkpeek/node";
 
 const { links } = await checkLinks(answer, {
   sources: retrievedUrls, // cited: no request
@@ -289,7 +293,7 @@ export default async function HomePage() {
 						<BenchmarkChart kind="large" />
 						<p className="font-mono text-fd-muted-foreground text-xs leading-relaxed">
 							{smallSelf &&
-								`On pages of a few kB ${smallLeader.name} is faster (${smallLeader.label} against ${smallSelf.label}). `}
+								`On small pages (${smallRange}) ${smallLeader.name} is faster (${smallLeader.label} against ${smallSelf.label}). `}
 							<Link href="/benchmarks/" className="u-line text-fd-foreground">
 								All results and the method
 							</Link>
@@ -336,10 +340,10 @@ export default async function HomePage() {
 							<span>One verdict per link</span>
 							<span className="flex items-center gap-2 text-fd-muted-foreground normal-case tracking-normal">
 								<span aria-hidden="true" className="size-2 bg-mark" />
-								fails the check
+								fails <code>linkpeek check</code>
 							</span>
 						</p>
-						<dl className="grid auto-rows-fr">
+						<dl className="grid lg:auto-rows-fr">
 							{verdicts.map((verdict) => (
 								<div
 									key={verdict.status}
