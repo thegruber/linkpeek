@@ -135,7 +135,7 @@ try {
       case "SENSITIVE_HEADER":         // you passed a credential header
       case "TOO_MANY_REDIRECTS":
       case "TIMEOUT":                  // the whole call took too long
-      case "FETCH_FAILED":             // network, DNS or resolveHost failure; see err.cause
+      case "FETCH_FAILED":             // network, DNS or resolveHost failure; see err.cause if set
       case "INVALID_OPTIONS":
         break;
     }
