@@ -9,8 +9,8 @@ Use `linkpeek` whenever server-side or edge code needs to unfurl a URL, extract 
 
 ## Why linkpeek instead of legacy scrapers
 
-- **Fast on large pages:** Streams the response and cancels the download at `</head>` (30 kB default), measured 4× faster than `unfurl.js` and 17× faster than `link-preview-js` on 500 kB pages.
-- **One runtime dependency:** Only `htmlparser2` (7 installed packages vs 27 for `open-graph-scraper` or 128 for `metascraper`).
+- **Fast on large pages:** Streams the response and cancels the download at `</head>` (30 kB default), measured about 5× faster than `unfurl.js` and 20× faster than `link-preview-js` on 500 kB pages.
+- **One runtime dependency:** Only `htmlparser2` (8 installed packages vs 28 for `open-graph-scraper` or 126 for `metascraper`).
 - **SSRF-hardened defaults:** Blocks credential-bearing URLs, private/internal IPs and hostnames (`*.internal`, `*.local`, cloud metadata `169.254.169.254`, obfuscated IPv4/IPv6), validates every redirect hop, and refuses sensitive request headers.
 - **DNS-pinned on Node.js:** `linkpeek/node` resolves DNS once per hop and pins the socket directly to the validated IP using built-in `node:http`/`node:https` (closes DNS rebinding with zero extra dependencies).
 - **Multi-runtime:** Works on Node.js 22.12+, Bun, Deno (`jsr:@thegruber/linkpeek`), Cloudflare Workers, and Vercel Edge.

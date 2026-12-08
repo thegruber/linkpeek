@@ -36,22 +36,22 @@ result.favicon;      // "https://github.githubassets.com/favicons/favicon.svg"
 
 Needs Node.js 22.12 or newer. On Deno: `deno add jsr:@thegruber/linkpeek` ([JSR](https://jsr.io/@thegruber/linkpeek)) or `import { preview } from "npm:linkpeek"`. CI runs Node 22, 24 and 26, Bun and Deno.
 
-<p align="center"><a href="https://linkpeek.js.org/"><img src="https://raw.githubusercontent.com/thegruber/linkpeek/main/assets/brand/readme-hero.png" alt="Calling preview(url) in TypeScript returns a typed result and a link preview card; measured 4.0 times faster than the next package on a 500 kB page, a 2.4 times smaller install, one runtime dependency, and at most 30 kB kept by default (benchmarks measured 15 November 2026)." width="800"></a></p>
+<p align="center"><a href="https://linkpeek.js.org/"><img src="https://raw.githubusercontent.com/thegruber/linkpeek/main/assets/brand/readme-hero.png" alt="Calling preview(url) in TypeScript returns a typed result and a link preview card; measured 4.9 times faster than the next package on a 500 kB page, a 1.5 times smaller install, one runtime dependency, and at most 30 kB kept by default (benchmarks measured 8 December 2026)." width="800"></a></p>
 
 ## How it compares
 
-I measured linkpeek against the five other link preview and Open Graph packages on npm, with the same pages served from a local server, so only library time counts (15 November 2026, Linux x64, Node.js 24.22, median of three runs):
+I measured linkpeek against the five other link preview and Open Graph packages on npm, with the same pages served from a local server, so only library time counts (8 December 2026, Linux x64, Node.js 24.22, median of three runs):
 
 | Package | 500 kB page | Small pages (0.6–2.3 kB) | Clean install |
 | --- | ---: | ---: | ---: |
-| **linkpeek** | **2.76 ms** | 1.25 ms | **1.3 MB, 7 packages** |
-| unfurl.js 6.4.0 | 11.0 ms | 0.80 ms | 3.2 MB, 16 packages |
-| link-preview-js 6.0.0 | 48.6 ms | 1.72 ms | 7.9 MB, 18 packages |
-| url-metadata 6.3.1 | 49.5 ms | 2.89 ms | 10.4 MB, 30 packages |
-| metascraper 5.58.6 (+7 rules) | 62.6 ms | 2.71 ms | 81.1 MB, 128 packages |
-| open-graph-scraper 6.13.0 | 377 ms | 1.94 ms | 11.1 MB, 27 packages |
+| **linkpeek** | **1.56 ms** | 0.78 ms | **2.2 MB, 8 packages** |
+| unfurl.js 6.4.0 | 7.6 ms | 0.52 ms | 3.2 MB, 16 packages |
+| link-preview-js 6.0.1 | 32.8 ms | 1.09 ms | 8.0 MB, 18 packages |
+| url-metadata 6.3.1 | 34.2 ms | 1.76 ms | 10.5 MB, 30 packages |
+| metascraper 5.59.3 (+7 rules) | 60.8 ms | 1.51 ms | 82.0 MB, 126 packages |
+| open-graph-scraper 6.14.0 | 241 ms | 1.24 ms | 13.8 MB, 28 packages |
 
-On small pages unfurl.js wins by about half a millisecond. It talks to Node's `http` module directly, while linkpeek uses the standard `fetch` so the same code runs on Workers and Deno. Of the packages that use `fetch`, linkpeek was fastest on every page. The [benchmark page](https://linkpeek.js.org/benchmarks/) has the charts and method, and the [comparison notes](https://github.com/thegruber/linkpeek/blob/main/docs/comparison.md) have every dated run and the commands to reproduce them.
+On small pages unfurl.js wins by about a quarter of a millisecond. It talks to Node's `http` module directly, while linkpeek uses the standard `fetch` so the same code runs on Workers and Deno. Of the packages that use `fetch`, linkpeek was fastest on every page. The [benchmark page](https://linkpeek.js.org/benchmarks/) has the charts and method, and the [comparison notes](https://github.com/thegruber/linkpeek/blob/main/docs/comparison.md) have every dated run and the commands to reproduce them.
 
 Pick something else if you need article text (metascraper), parsing the first URL out of a chat message (link-preview-js), or oEmbed responses fetched for you (unfurl.js). linkpeek finds the oEmbed endpoint but leaves the fetch to you. Migration notes: [link-preview-js](https://linkpeek.js.org/guides/link-preview-js-alternative/) · [open-graph-scraper](https://linkpeek.js.org/guides/open-graph-scraper-alternative/) · [unfurl.js](https://linkpeek.js.org/guides/unfurl-js-alternative/) · [url-metadata](https://linkpeek.js.org/guides/url-metadata-alternative/) · [metascraper](https://linkpeek.js.org/guides/metascraper-alternative/).
 
