@@ -60,7 +60,7 @@ Clean install footprint (`npm install --ignore-scripts`, same command as below):
 | open-graph-scraper | 6.14.0 | 28 | 14,112 KiB |
 | metascraper + 7 rules | 5.59.3 | 126 | 83,964 KiB |
 
-The previous table listed linkpeek 2.1.7 at 7 packages and 1,360 KiB. Reinstalled today, 2.1.7 is also 8 packages and 1,892 KiB: `dom-serializer` 3.2.0 (2026-12-03) now pulls `entities` 9 next to htmlparser2's `entities` 8. linkpeek's own files grew by about 320 KiB: the `linkpeek/node` and `linkpeek/links` entry points, and since 3.4.3 a copy of htmlparser2 in the CommonJS build (about 90 KB) so Jest and other CommonJS loaders can require it.
+The previous table listed linkpeek 2.1.7 at 7 packages and 1,360 KiB. Reinstalled on 2026-12-08, 2.1.7 is also 8 packages and 1,892 KiB: `dom-serializer` 3.2.0 (2026-12-03) now pulls `entities` 9 next to htmlparser2's `entities` 8. linkpeek's own files grew by about 320 KiB: the `linkpeek/node` and `linkpeek/links` entry points, and since 3.4.3 a copy of htmlparser2 in the CommonJS build (about 90 KB) so Jest and other CommonJS loaders can require it.
 
 Honest reading: unfurl.js is faster than linkpeek on every small fixture on this machine; the gap is about a quarter of a millisecond. unfurl.js (like url-metadata) requests pages with `node-fetch` over Node's `http` module, which costs less per request than the platform `fetch` linkpeek uses to run unchanged on Bun, Deno and Workers. Among the packages measured on `fetch`, linkpeek is fastest on every fixture. On the large head-first fixture linkpeek is about 4.9× faster than unfurl.js and 20× or more faster than the other packages because it stops after the head.
 
