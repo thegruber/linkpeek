@@ -1,7 +1,7 @@
 {
 	"name": "linkpeek",
 	"version": "3.6.3",
-	"description": "Fast, safe link preview and Open Graph scraper. Unfurl URL metadata in TypeScript, Node.js, Bun, Deno and edge.",
+	"description": "Fast, SSRF-safe link preview and URL preview library. Open Graph (OG, OpenGraph) scraper that unfurls URL metadata, oEmbed, Twitter Cards and favicons in TypeScript, Node.js, Bun, Deno and Cloudflare Workers.",
 	"type": "module",
 	"exports": {
 		".": {

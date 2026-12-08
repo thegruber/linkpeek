@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## 3.6.4 - 2026-12-08
+
+### Changed
+- The npm package description now names the words people and coding agents search npm for (URL preview, OG, OpenGraph, oEmbed, Twitter Cards, favicons, SSRF-safe, Cloudflare Workers). npm's text search matches the name and description, not the keywords list, so searches like "url preview" or "opengraph" did not find linkpeek. No code changes.
+
 ## 3.6.3 - 2026-12-08
 
 ### Fixed
