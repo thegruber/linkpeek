@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## 3.6.5 - 2026-12-08
+
+### Fixed
+- `image`, `video` and `audio` now prefer an `https:` URL: when a page pairs an `http:` `og:image`, `og:video` or `og:audio` with an `https:` `:secure_url` (the way Open Graph intends), or lists an `http:` `og:image` before an `https:` one. Before, the first `http:` URL won, and callers that only show `https:` media (any https page has to, to avoid mixed content) ended up with no image. `imageWidth` and `imageHeight` follow the chosen image. Found while moving two projects' link previews to linkpeek.
+
 ## 3.6.4 - 2026-12-08
 
 ### Changed
