@@ -16,7 +16,7 @@
 		"metascraper": "5.59.3"
 	},
 	"notes": {
-		"linkpeek": "Measured from main at d0fb97c, whose preview code matches the published 3.6.0 (only the CLI help text differs).",
+		"linkpeek": "Measured at commit d0fb97c (PR #105), whose preview code matches the published 3.6.0 (only the CLI help text differs).",
 		"link-preview-js": "Measured as native fetch plus getPreviewFromContent(); its URL API rejects the private IP-literal benchmark host.",
 		"open-graph-scraper": "Measured as native fetch plus ogs({ html }); since 6.13.0 its URL API rejects non-public addresses with no opt-out.",
 		"metascraper": "Native fetch plus metascraper with 7 rule packages; metascraper does not fetch."

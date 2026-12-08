@@ -45,7 +45,7 @@ I measured linkpeek against the five other link preview and Open Graph packages 
 | Package | 500 kB page | Small pages (0.6–2.3 kB) | Clean install |
 | --- | ---: | ---: | ---: |
 | **linkpeek** | **1.56 ms** | 0.78 ms | **2.2 MB, 8 packages** |
-| unfurl.js 6.4.0 | 7.6 ms | 0.52 ms | 3.2 MB, 16 packages |
+| unfurl.js 6.4.0 | 7.64 ms | 0.52 ms | 3.2 MB, 16 packages |
 | link-preview-js 6.0.1 | 32.8 ms | 1.09 ms | 8.0 MB, 18 packages |
 | url-metadata 6.3.1 | 34.2 ms | 1.76 ms | 10.5 MB, 30 packages |
 | metascraper 5.59.3 (+7 rules) | 60.8 ms | 1.51 ms | 82.0 MB, 126 packages |

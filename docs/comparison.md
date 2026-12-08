@@ -31,7 +31,7 @@ Do not position linkpeek as:
 
 ## Latest measurements (2026-12-08)
 
-Linux x64 (4 vCPU Intel Xeon 2.20 GHz), Node.js 24.22.2, npm 11.19.1. The website's [benchmark page](https://linkpeek.js.org/benchmarks/) renders these numbers from [`website/data/benchmarks.json`](../website/data/benchmarks.json); the three raw harness runs are in [`benchmarks/competitive/results/2026-12-08`](../benchmarks/competitive/results/2026-12-08). linkpeek was measured from `main` at `d0fb97c` (`dirty: false`), whose preview code matches the published 3.6.0; only the CLI help text differs. The previous run is kept in [`results/2026-11-15`](../benchmarks/competitive/results/2026-11-15) (linkpeek 3.0.0 on a 2 vCPU machine: 1.44, 1.58, 0.73 and 2.76 ms); do not mix the two tables.
+Linux x64 (4 vCPU Intel Xeon 2.20 GHz), Node.js 24.22.2, npm 11.19.1. The website's [benchmark page](https://linkpeek.js.org/benchmarks/) renders these numbers from [`website/data/benchmarks.json`](../website/data/benchmarks.json); the three raw harness runs are in [`benchmarks/competitive/results/2026-12-08`](../benchmarks/competitive/results/2026-12-08). linkpeek was measured at commit `d0fb97c` from PR #105 (`dirty: false`), whose preview code matches the published 3.6.0; only the CLI help text differs. The previous run is kept in [`results/2026-11-15`](../benchmarks/competitive/results/2026-11-15) (linkpeek 3.0.0 on a 2 vCPU machine: 1.44, 1.58, 0.73 and 2.76 ms); do not mix the two tables.
 
 Same-corpus speed, median of three run medians in ms per end-to-end preview:
 
