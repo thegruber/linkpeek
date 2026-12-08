@@ -345,6 +345,36 @@ function isSensitiveRequestHeader(name: string): boolean {
 	);
 }
 
+/**
+ * How long to wait for the end of a body that reached maxBytes exactly. An
+ * end that has already arrived can still take a few event-loop turns to come
+ * through, e.g. from Node's zlib threadpool for a compressed body.
+ */
+const END_GRACE_MS = 20;
+
+/**
+ * Whether the stream ends right here, without waiting on the network: anything
+ * still pending after END_GRACE_MS counts as more data.
+ */
+async function endedAlready(
+	reader: ReadableStreamDefaultReader<Uint8Array>,
+): Promise<boolean> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			reader.read().then(
+				(next) => next.done,
+				() => false,
+			),
+			new Promise<boolean>((resolve) => {
+				timer = setTimeout(resolve, END_GRACE_MS, false);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 async function readFetchResponse(
 	response: Response,
 	finalUrl: string,
@@ -419,8 +449,10 @@ async function readFetchResponse(
 			if (headDetector.headClosed) break;
 		}
 		if (totalBytes >= maxBytes) {
-			// A body that ends exactly at the limit was not cut: look once.
-			hitLimit = cut || !(await reader.read()).done;
+			// A body that ends exactly at the limit was not cut: look once, but
+			// only at what has already arrived. Waiting for the network here
+			// would let a server that stalls at the limit time out the request.
+			hitLimit = cut || !(await endedAlready(reader));
 			break;
 		}
 	}

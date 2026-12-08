@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## 3.6.3 - 2026-12-08
+
+### Fixed
+- When a response reached `maxBytes` exactly at a chunk boundary, linkpeek waited for one more chunk to learn whether the body had ended. If the server stopped sending at that point, the request timed out and the bytes already read were thrown away. linkpeek now only checks whether the body has already ended, and otherwise returns what it has with `truncated: true`.
+
 ## 3.6.2 - 2026-12-08
 
 ### Fixed

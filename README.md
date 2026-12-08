@@ -229,7 +229,7 @@ Fetches the URL and returns `Promise<PreviewResult>`.
 | `themeColor` | `string \| null` | Theme color |
 | `oEmbedUrl` | `string \| null` | Discovered oEmbed endpoint URL. Not fetched |
 | `markdownUrl` | `string \| null` | Discovered Markdown alternate URL from `<link rel="alternate" type="text/markdown">` or an HTTP `Link` response header. Not fetched |
-| `truncated` | `boolean` | `maxBytes` cut the response before the end of `<head>` (or the document, with `includeBodyContent`). `parseHTML()` returns `false` |
+| `truncated` | `boolean` | `maxBytes` cut the response before the end of `<head>` (or the document, with `includeBodyContent`). Also `true` when the body is exactly `maxBytes` long and its end had not arrived yet. `parseHTML()` returns `false` |
 
 Text fields are trimmed and blank values count as missing. JSON-LD fields come from the page's own entity (its article, product and so on), never from a site-wide `Organization` or `WebSite` block.
 
