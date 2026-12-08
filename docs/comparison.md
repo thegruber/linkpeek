@@ -45,7 +45,7 @@ Same-corpus speed, median of three run medians in ms per end-to-end preview:
 | metascraper 5.59.3 (+7 rules) | 1.97 | 1.15 | 1.42 | 60.80 |
 
 \* link-preview-js rejects private IP-literal hosts and is measured via native fetch plus `getPreviewFromContent()`.
-\*\* open-graph-scraper rejects non-public addresses with no opt-out (since 6.13.0) and is measured via native fetch plus `ogs({ html })`. Tables before 2026-11-15 measured its own fetch path, so its large-page number is not comparable across those dates.
+\*\* open-graph-scraper rejects non-public addresses with no opt-out (since 6.13.0) and is measured via native fetch plus `ogs({ html })`. Tables before 2026-11-14 measured its own fetch path, so its large-page number is not comparable across those dates.
 
 The three runs were taken only while the machine was otherwise idle (load average below 0.8 at the start and below 1.5 at the end of each run); earlier attempts that day under load from other work were discarded. linkpeek's and unfurl.js's large-page medians stayed within 10% across the runs, and every small-page median within about 10%. metascraper (36, 61 and 63 ms) and url-metadata (32, 43 and 34 ms) moved more on the large page, so read those two as ranges.
 
@@ -60,7 +60,7 @@ Clean install footprint (`npm install --ignore-scripts`, same command as below):
 | open-graph-scraper | 6.14.0 | 28 | 14,112 KiB |
 | metascraper + 7 rules | 5.59.3 | 126 | 83,964 KiB |
 
-linkpeek grew from 7 packages and 1,360 KiB (2.1.7): htmlparser2 12 brings a second `entities` version through `dom-serializer`, and since 3.4.3 the CommonJS build bundles htmlparser2 so Jest and other CommonJS loaders can require it.
+The previous table listed linkpeek 2.1.7 at 7 packages and 1,360 KiB. Reinstalled today, 2.1.7 is also 8 packages and 1,892 KiB: `dom-serializer` 3.2.0 (2026-12-03) now pulls `entities` 9 next to htmlparser2's `entities` 8. linkpeek's own files grew by about 320 KiB: the `linkpeek/node` and `linkpeek/links` entry points, and since 3.4.3 a copy of htmlparser2 in the CommonJS build (about 90 KB) so Jest and other CommonJS loaders can require it.
 
 Honest reading: unfurl.js is faster than linkpeek on every small fixture on this machine; the gap is about a quarter of a millisecond. unfurl.js (like url-metadata) requests pages with `node-fetch` over Node's `http` module, which costs less per request than the platform `fetch` linkpeek uses to run unchanged on Bun, Deno and Workers. Among the packages measured on `fetch`, linkpeek is fastest on every fixture. On the large head-first fixture linkpeek is about 4.9× faster than unfurl.js and 20× or more faster than the other packages because it stops after the head.
 

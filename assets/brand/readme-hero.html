@@ -3,7 +3,7 @@
   Source of readme-hero.png (1600x600). After a benchmark refresh, update the
   two figures and the date below from website/data/benchmarks.json (the same
   ratios the site's OG image shows), copy website/out/og/image.png next to this
-  file as og.png, serve the folder and screenshot it at 1600x600.
+  file as og.png (ignored by git), serve the folder and screenshot it at 1600x600.
 -->
 <html lang="en">
 <head>
@@ -18,7 +18,7 @@
   .code { padding: 44px 44px; font-family: "Geist Mono", monospace; border-right: 1px solid #d9d9d9; }
   .label { font-family: "Geist Mono", monospace; font-size: 14px; color: #555; margin-bottom: 36px; }
   .code pre { font-family: inherit; font-size: 22px; line-height: 36px; }
-  .str { color: #1a7f37; } .mute { color: #8a8a8a; }
+  .mute { color: #8a8a8a; }
   .result { background: #f6f6f6; padding: 44px 44px 0; }
   .card { display: grid; grid-template-columns: 300px 1fr; background: #fff; border: 1px solid #d9d9d9; height: 168px; }
   .card img { width: 300px; height: 166px; object-fit: cover; border-right: 1px solid #d9d9d9; display: block; }
@@ -40,7 +40,7 @@
   <div class="top">
     <div class="code">
       <div class="label">server.ts</div>
-<pre>import { preview } from <span class="str">"linkpeek"</span>;
+<pre>import { preview } from "linkpeek";
 
 const card = await preview(url);
 

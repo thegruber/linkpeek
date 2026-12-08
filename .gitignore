@@ -22,3 +22,6 @@ yarn.lock
 CLAUDE.local.md
 
 .taste-skill/
+
+# Rendering input for assets/brand/readme-hero.html
+assets/brand/og.png
