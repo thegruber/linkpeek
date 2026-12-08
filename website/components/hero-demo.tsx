@@ -107,7 +107,23 @@ export function HeroDemo({
 	// ones swap. Dimming it while loading must not replay either.
 	const entrance = useRef({ url: "", name: "" });
 	if (card && entrance.current.url !== card.url) {
-		entrance.current = { url: card.url, name: live ? "swap" : "unfurl" };
+		entrance.current = { url: card.url, name: live ? "card-in" : "unfurl" };
+	}
+	// The card that was showing stays underneath while the next one wipes in
+	// over it, so a change is never a blank frame. Derived while rendering;
+	// it leaves when its own fade ends.
+	const dim = state.kind === "loading" || state.kind === "error";
+	const [shown, setShown] = useState({ card, dim });
+	const [leaving, setLeaving] = useState<{ card: Card; dim: boolean }>();
+	if (shown.card !== card || shown.dim !== dim) {
+		setShown({ card, dim });
+		if (shown.card && card && shown.card.url !== card.url) {
+			setLeaving(
+				live && !matchMedia("(prefers-reduced-motion: reduce)").matches
+					? { card: shown.card, dim: shown.dim }
+					: undefined,
+			);
+		}
 	}
 	const shownUrl =
 		input ||
@@ -185,7 +201,9 @@ export function HeroDemo({
 					? // The site's answer time is not linkpeek's: show the two apart.
 						`${state.age < 120 ? "Live" : `Cached ${ago(state.age)}`} · site ${state.waitMs} ms · reading head ${Math.max(0, state.ms - state.waitMs)} ms`
 					: example
-						? `Read ${kb(example.headBytes)} of ${kb(example.pageBytes)}, then stopped`
+						? example.truncated
+							? `Read the first ${kb(example.readBytes)} of ${kb(example.pageBytes)}, then stopped`
+							: `Read ${kb(example.readBytes)} of ${kb(example.pageBytes)}, then stopped`
 						: "";
 
 	return (
@@ -250,37 +268,32 @@ export function HeroDemo({
 					aria-busy={state.kind === "loading"}
 				>
 					{card ? (
-						<a
-							key={card.url}
-							href={card.url}
-							rel="nofollow noopener noreferrer ugc"
-							className={`${entrance.current.name} grid border border-ink bg-fd-background transition-opacity sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${state.kind === "loading" || state.kind === "error" ? "opacity-40" : ""}`}
-						>
-							{card.image && (
-								<FadeImage
-									src={card.image}
-									alt=""
-									width={1200}
-									height={630}
-									referrerPolicy="no-referrer"
-									frame="block border-ink border-b bg-fd-muted sm:border-r sm:border-b-0"
-									className="aspect-[1200/630] h-full w-full object-cover"
-								/>
+						<div className="relative">
+							{leaving && (
+								<div
+									key={`out:${leaving.card.url}`}
+									aria-hidden="true"
+									className={`card-out pointer-events-none absolute inset-0 grid overflow-hidden border border-ink bg-fd-background sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${leaving.dim ? "opacity-40" : ""}`}
+									onAnimationEnd={() => setLeaving(undefined)}
+								>
+									<CardFace card={leaving.card} still />
+								</div>
 							)}
-							<span className="grid content-center gap-1.5 px-4 py-4">
-								<span className="font-mono text-fd-muted-foreground text-xs">
-									{card.host}
-								</span>
-								<strong className="line-clamp-2 font-medium text-[1.05rem] leading-snug tracking-tight">
-									{card.title ?? card.host}
-								</strong>
-								{card.description && (
-									<span className="line-clamp-3 text-fd-muted-foreground text-sm leading-snug">
-										{card.description}
-									</span>
-								)}
-							</span>
-						</a>
+							<a
+								key={card.url}
+								href={card.url}
+								rel="nofollow noopener noreferrer ugc"
+								className={`${entrance.current.name} relative grid border border-ink bg-fd-background transition-opacity sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${dim ? "opacity-40" : ""}`}
+							>
+								<CardFace
+									card={card}
+									still={
+										state.kind === "example" &&
+										entrance.current.name === "card-in"
+									}
+								/>
+							</a>
+						</div>
 					) : null}
 					{card && (
 						<Checks
@@ -395,7 +408,7 @@ function CodeCell({
 		<Swap
 			key={text}
 			order={order}
-			className="text-fd-muted-foreground"
+			className="block min-w-0 truncate text-fd-muted-foreground"
 		>{`// ${text}`}</Swap>
 	);
 	const lines = card
@@ -407,7 +420,7 @@ function CodeCell({
 				] as const
 			).map(([key, value], index) => (
 				<>
-					{`card.${key.padEnd(12, "\u00a0")}`}
+					<span className="shrink-0">{`card.${key.padEnd(12, "\u00a0")}`}</span>
 					{note(value === null ? "null" : JSON.stringify(value), index + 1)}
 				</>
 			))
@@ -440,7 +453,7 @@ function CodeCell({
 						<span
 							// biome-ignore lint/suspicious/noArrayIndexKey: fixed three-line slot
 							key={index}
-							className="block min-h-[1.7em] truncate"
+							className="flex min-h-[1.7em] min-w-0"
 						>
 							{line}
 						</span>
@@ -448,6 +461,56 @@ function CodeCell({
 				</code>
 			</pre>
 		</div>
+	);
+}
+
+// The image and text of a card. `still` draws the image without its load
+// fade: for the card on its way out, and for a rotated example, whose image
+// was fetched ahead and arrives with the wipe.
+function CardFace({ card, still }: { card: Card; still?: boolean }) {
+	const frame =
+		"block border-ink border-b bg-fd-muted sm:border-r sm:border-b-0";
+	const image = "aspect-[1200/630] h-full w-full object-cover";
+	return (
+		<>
+			{card.image &&
+				(still ? (
+					<span className={frame}>
+						{/* biome-ignore lint/performance/noImgElement: third-party Open Graph image */}
+						<img
+							src={card.image}
+							alt=""
+							width={1200}
+							height={630}
+							referrerPolicy="no-referrer"
+							className={image}
+						/>
+					</span>
+				) : (
+					<FadeImage
+						src={card.image}
+						alt=""
+						width={1200}
+						height={630}
+						referrerPolicy="no-referrer"
+						frame={frame}
+						className={image}
+					/>
+				))}
+			<span className="grid content-center gap-1.5 px-4 py-4">
+				<span className="font-mono text-fd-muted-foreground text-xs">
+					{card.host}
+				</span>
+				<strong className="line-clamp-2 font-medium text-[1.05rem] leading-snug tracking-tight">
+					{card.title ?? card.host}
+				</strong>
+				{card.description && (
+					<span className="line-clamp-3 text-fd-muted-foreground text-sm leading-snug">
+						{card.description}
+					</span>
+				)}
+			</span>
+		</>
 	);
 }
 

@@ -22,7 +22,7 @@ export const agentPrompt = `Add link previews to this app with linkpeek.
 ## Rules
 - Keep linkpeek's defaults: \`allowPrivateIPs\` stays off, timeouts and byte limits stay on. On Node.js, import \`preview\` from \`linkpeek/node\` so every hop's socket is pinned to its validated DNS answer (closes DNS rebinding with zero extra dependencies). On edge runtimes without \`node:http\`, import \`preview\` from \`linkpeek\`.
 - Never forward the user's cookies or authorization headers to the previewed URL.
-- Catch \`LinkpeekError\` and branch on \`error.code\` (\`INVALID_URL\`, \`UNSUPPORTED_PROTOCOL\`, \`PRIVATE_NETWORK_BLOCKED\`, \`TIMEOUT\`, \`TOO_MANY_REDIRECTS\`, \`FETCH_FAILED\`); return 400 for invalid input and 422 for the rest.
+- Catch \`LinkpeekError\` (always imported from \`linkpeek\`, also when \`preview\` comes from \`linkpeek/node\`) and branch on \`error.code\` (\`INVALID_URL\`, \`UNSUPPORTED_PROTOCOL\`, \`PRIVATE_NETWORK_BLOCKED\`, \`SENSITIVE_HEADER\`, \`INVALID_OPTIONS\`, \`TOO_MANY_REDIRECTS\`, \`TIMEOUT\`, \`FETCH_FAILED\`); return 400 for invalid input, rethrow \`SENSITIVE_HEADER\` and \`INVALID_OPTIONS\` (they are bugs in your own call) and return 422 for the rest.
 - Rate-limit the endpoint if it is public. Render returned strings as text, never as HTML.
 
 ## Done when

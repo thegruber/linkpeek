@@ -90,7 +90,7 @@ npx linkpeek https://github.com/thegruber/linkpeek   # preview metadata as JSON
 npx linkpeek check README.md docs/*.md                # check every link in your docs
 ```
 
-`check` lists each link as `cited`, `reachable`, `soft-404`, `dead`, `unverifiable` or `blocked`, and exits with 1 when one is dead, a soft 404, or blocked as suspected exfiltration. A 403, 429, 5xx or timeout counts as `unverifiable`, so a bot wall doesn't fail your build. Pipe text in instead of a file to check what a model just wrote. `--sources urls.txt` marks the URLs you actually retrieved as `cited` without fetching them, `--json` prints machine-readable output, and private addresses stay blocked unless you pass `--allow-private-ips` (for `localhost:3000` during development). In GitHub Actions:
+`check` lists each link as `cited`, `reachable`, `soft-404`, `dead`, `unverifiable` or `blocked`, and exits with 1 when one is dead, a soft 404, or blocked: a private address, an invalid URL or suspected exfiltration. A 403, 429, 5xx or timeout counts as `unverifiable`, so a bot wall doesn't fail your build. Pipe text in instead of a file to check what a model just wrote. `--sources urls.txt` marks the URLs you actually retrieved as `cited` without fetching them, `--json` prints machine-readable output, and private addresses stay blocked unless you pass `--allow-private-ips` (for `localhost:3000` during development). In GitHub Actions:
 
 ```yaml
 - run: npx --yes linkpeek check README.md docs/*.md

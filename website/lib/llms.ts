@@ -50,6 +50,10 @@ const replacements: [RegExp, (...groups: string[]) => string][] = [
 	],
 	[/<(ParserDemo|LiveResult) \/>\n*/g, () => ""],
 	[
+		/<AgentPromptBlock \/>/g,
+		() => `The task is published at ${siteUrl}prompt.md.`,
+	],
+	[
 		/<Related\s+items=\{\[([\s\S]*?)\]\}\s*\/>/g,
 		(_, body: string) =>
 			`Related: ${[...body.matchAll(/\[\s*"([^"]+)"\s*,\s*"([^"]+)"/g)]
@@ -92,6 +96,15 @@ if (card.statusCode < 400) {
   console.log(card.title, card.description, card.image);
 }
 \`\`\`
+
+## Entry points
+
+- \`linkpeek\`: \`preview()\`, \`parseHTML()\`, \`presets\`, \`validateUrl()\`, \`isPrivateHost()\` and \`LinkpeekError\`, on any runtime with fetch.
+- \`linkpeek/node\`: \`preview()\`, \`checkLinks()\`, \`checkLinksStream()\` and \`createPinnedFetch()\` with every hop pinned to its validated DNS answer (Node.js only).
+- \`linkpeek/links\`: \`checkLinks()\`, \`checkLinksStream()\`, \`extractLinks()\`, \`rewriteLinks()\` and \`sanitizeForAgent()\` for verifying the links in LLM output.
+- CLI: \`npx linkpeek <url>\` prints preview metadata as JSON; \`npx linkpeek check README.md\` checks every link in a file and exits with 1 when one is dead, a soft 404 or blocked.
+
+For coding agents: [task](${siteUrl}prompt.md), [llms.txt](${siteUrl}llms.txt) and the skill (\`npx skills add thegruber/linkpeek --skill linkpeek\`).
 
 ## Performance
 

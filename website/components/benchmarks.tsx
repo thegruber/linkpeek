@@ -69,11 +69,11 @@ export function BenchmarkChart({ kind }: { kind: ChartKind }) {
 										<div className="flex items-center gap-3">
 											<span
 												aria-hidden="true"
-												className={`bar h-3 shrink-0 ${self ? "bg-signal" : "bg-bar"}`}
+												className={`bar h-3 shrink-0 ${self ? "bg-mark" : "bg-bar"}`}
 												style={
 													{
 														"--i": index,
-														width: `max(2px, calc((100% - var(--reserve)) * ${(row.value / ceiling).toFixed(4)}))`,
+														width: `max(4px, calc((100% - var(--reserve)) * ${(row.value / ceiling).toFixed(4)}))`,
 													} as React.CSSProperties
 												}
 											/>
