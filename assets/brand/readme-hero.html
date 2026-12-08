@@ -1,0 +1,73 @@
+<!doctype html>
+<!--
+  Source of readme-hero.png (1600x600). After a benchmark refresh, update the
+  two figures and the date below from website/data/benchmarks.json (the same
+  ratios the site's OG image shows), copy website/out/og/image.png next to this
+  file as og.png, serve the folder and screenshot it at 1600x600.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&family=Geist+Mono:wght@400&display=block" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 600px; background: #fff; }
+  body { padding: 40px; font-family: Geist, sans-serif; color: #232323; }
+  .frame { border: 1px solid #d9d9d9; height: 520px; display: grid; grid-template-rows: 423px 1fr; overflow: hidden; }
+  .top { display: grid; grid-template-columns: 759px 1fr; border-bottom: 1px solid #d9d9d9; }
+  .code { padding: 44px 44px; font-family: "Geist Mono", monospace; border-right: 1px solid #d9d9d9; }
+  .label { font-family: "Geist Mono", monospace; font-size: 14px; color: #555; margin-bottom: 36px; }
+  .code pre { font-family: inherit; font-size: 22px; line-height: 36px; }
+  .str { color: #1a7f37; } .mute { color: #8a8a8a; }
+  .result { background: #f6f6f6; padding: 44px 44px 0; }
+  .card { display: grid; grid-template-columns: 300px 1fr; background: #fff; border: 1px solid #d9d9d9; height: 168px; }
+  .card img { width: 300px; height: 166px; object-fit: cover; border-right: 1px solid #d9d9d9; display: block; }
+  .card .meta { padding: 22px 22px; }
+  .host { font-family: "Geist Mono", monospace; font-size: 13px; color: #555; }
+  .title { font-size: 20px; font-weight: 500; line-height: 27px; margin: 8px 0 10px; }
+  .desc { font-size: 14px; line-height: 21px; color: #555; }
+  .json { font-family: "Geist Mono", monospace; font-size: 14px; line-height: 24px; margin-top: 26px; white-space: pre; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .stat { padding: 18px 24px; border-right: 1px solid #d9d9d9; }
+  .stat:last-child { border-right: 0; }
+  .fig { font-size: 34px; letter-spacing: -0.02em; line-height: 40px; display: inline-block; }
+  .fig.mark { background: #ff5b1f; padding: 0 6px; margin-left: -6px; width: calc(100% + 12px); }
+  .cap { font-size: 14px; color: #555; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="top">
+    <div class="code">
+      <div class="label">server.ts</div>
+<pre>import { preview } from <span class="str">"linkpeek"</span>;
+
+const card = await preview(url);
+
+<span class="mute">// title, description, image,</span>
+<span class="mute">// siteName, favicon, canonicalUrl</span>
+render(card);</pre>
+    </div>
+    <div class="result">
+      <div class="label">result</div>
+      <div class="card">
+        <img src="og.png" alt="">
+        <div class="meta">
+          <div class="host">linkpeek.js.org</div>
+          <div class="title">TypeScript link preview library · linkpeek</div>
+          <div class="desc">Fast, safe link preview library and URL unfurler for TypeScript…</div>
+        </div>
+      </div>
+<div class="json">{ "title": "TypeScript link preview library · linkpeek",
+  "siteName": "linkpeek", "statusCode": 200, … }</div>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="fig mark">4.9× faster</div><div class="cap">500 kB page vs next-fastest (2026-12-08)</div></div>
+    <div class="stat"><div class="fig">1.5× smaller</div><div class="cap">install vs next-smallest</div></div>
+    <div class="stat"><div class="fig">1</div><div class="cap">runtime dependency · Node, Bun, Deno, edge</div></div>
+    <div class="stat"><div class="fig">30 kB</div><div class="cap">max kept by default</div></div>
+  </div>
+</div>
+</body>
+</html>
