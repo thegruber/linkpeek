@@ -345,6 +345,30 @@ function isSensitiveRequestHeader(name: string): boolean {
 	);
 }
 
+/**
+ * Whether the stream has already ended, without waiting on the network. A
+ * stream that has closed answers within the current task, so anything still
+ * pending after one timer tick counts as more data.
+ */
+async function endedAlready(
+	reader: ReadableStreamDefaultReader<Uint8Array>,
+): Promise<boolean> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			reader.read().then(
+				(next) => next.done,
+				() => false,
+			),
+			new Promise<boolean>((resolve) => {
+				timer = setTimeout(resolve, 0, false);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 async function readFetchResponse(
 	response: Response,
 	finalUrl: string,
@@ -419,8 +443,10 @@ async function readFetchResponse(
 			if (headDetector.headClosed) break;
 		}
 		if (totalBytes >= maxBytes) {
-			// A body that ends exactly at the limit was not cut: look once.
-			hitLimit = cut || !(await reader.read()).done;
+			// A body that ends exactly at the limit was not cut: look once, but
+			// only at what has already arrived. Waiting for the network here
+			// would let a server that stalls at the limit time out the request.
+			hitLimit = cut || !(await endedAlready(reader));
 			break;
 		}
 	}

@@ -1133,6 +1133,35 @@ describe("fetch hardening", () => {
 		expect(result.truncated).toBe(false);
 	});
 
+	it("keeps the bytes it has when a body stalls right at maxBytes", async () => {
+		const page = `<html><head><title>kept</title><style>${"a{}".repeat(50)}`;
+		let canceled = false;
+		const result = await fetchUrl("https://example.com", {
+			fetch: async (_input, init) =>
+				new Response(
+					new ReadableStream<Uint8Array>({
+						start(controller) {
+							// Exactly maxBytes, then the server stops sending. Like
+							// platform fetch, the body errors when the request aborts.
+							controller.enqueue(encoder.encode(page));
+							init?.signal?.addEventListener("abort", () =>
+								controller.error(init.signal?.reason),
+							);
+						},
+						cancel() {
+							canceled = true;
+						},
+					}),
+					{ headers: { "content-type": "text/html" } },
+				),
+			maxBytes: encoder.encode(page).length,
+			timeout: 1_000,
+		});
+		expect(result.html).toBe(page);
+		expect(result.truncated).toBe(true);
+		expect(canceled).toBe(true);
+	});
+
 	it("waits for a UTF-8 BOM split across chunks before sniffing", async () => {
 		const result = await fetchUrl("https://example.com", {
 			fetch: async () => {
