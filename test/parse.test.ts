@@ -1147,6 +1147,17 @@ describe("edge cases", () => {
 		},
 	);
 
+	it.each(["image", "video", "audio"] as const)(
+		"prefers an https secure_url over an http og:%s",
+		(field) => {
+			const result = parseHTML(
+				`<head><meta property="og:${field}" content="http://cdn.example/a"><meta property="og:${field}:secure_url" content="https://cdn.example/a"></head>`,
+				"http://example.com/page",
+			);
+			expect(result[field]).toBe("https://cdn.example/a");
+		},
+	);
+
 	it.each(["video", "audio"] as const)(
 		"tries repeated %s URLs in order until one is safe",
 		(field) => {

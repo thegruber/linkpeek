@@ -461,10 +461,24 @@ export function parseHTML(
 		}
 		return null;
 	};
+	// An https candidate wins over an http one: Open Graph pairs an http og:image
+	// or og:video with an https :secure_url, and https pages can't embed http media.
+	const firstSecureUrl = (
+		values: (string | null | undefined)[],
+	): string | null => {
+		const resolved = values.map((value) =>
+			resolveHttpUrl(value, effectiveBaseUrl),
+		);
+		return (
+			resolved.find((url) => url?.startsWith("https:")) ??
+			resolved.find(Boolean) ??
+			null
+		);
+	};
 	const selectedImage = ogImages.find((candidate) =>
 		firstSafeUrl([candidate.get("url"), candidate.get("secure_url")]),
 	);
-	const ogImage = firstSafeUrl([
+	const ogImage = firstSecureUrl([
 		selectedImage?.get("url"),
 		selectedImage?.get("secure_url"),
 		ogImages.length ? null : get("og:image:secure_url"),
@@ -528,12 +542,12 @@ export function parseHTML(
 		jsonLd.datePublished ||
 		getText("dc.date", "dcterms.date");
 
-	const video = firstSafeUrl(
+	const video = firstSecureUrl(
 		["og:video", "og:video:url", "og:video:secure_url"].flatMap(
 			(key) => mediaUrls.get(key) || [],
 		),
 	);
-	const audio = firstSafeUrl(
+	const audio = firstSecureUrl(
 		["og:audio", "og:audio:url", "og:audio:secure_url"].flatMap(
 			(key) => mediaUrls.get(key) || [],
 		),
