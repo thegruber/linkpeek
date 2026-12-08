@@ -110,7 +110,7 @@ Use `code`, never message matching, for program flow. A caller abort rethrows th
 | `INVALID_OPTIONS` | An option fails validation |
 | `TOO_MANY_REDIRECTS` | The redirect limit was reached |
 | `TIMEOUT` | The call exceeded its timeout |
-| `FETCH_FAILED` | The network request, body read or `resolveHost` lookup failed; the original error is `cause` |
+| `FETCH_FAILED` | The network request, body read or `resolveHost` lookup failed, or the runtime hid a redirect target; the original error is `cause` when there is one |
 
 ## Presets [#presets]
 

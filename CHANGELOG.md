@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## 3.6.2 - 2026-12-08
+
+### Fixed
+- In browsers, a redirect made `preview()` return an empty result with `statusCode: 0`. linkpeek asks fetch not to follow redirects so it can check each target, and browsers answer that with an opaque response that hides the status, the `Location` header and the body. linkpeek now throws `LinkpeekError` with code `FETCH_FAILED` instead. Node.js, Bun, Deno and edge runtimes are not affected.
+
 ## 3.6.1 - 2026-12-08
 
 ### Documentation
