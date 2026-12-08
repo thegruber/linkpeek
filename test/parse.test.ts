@@ -1158,6 +1158,15 @@ describe("edge cases", () => {
 		},
 	);
 
+	it("prefers a later https og:image over an earlier http one", () => {
+		const result = parseHTML(
+			`<head><meta property="og:image" content="http://cdn.example/a.png"><meta property="og:image:width" content="10"><meta property="og:image" content="https://cdn.example/b.png"><meta property="og:image:width" content="20"></head>`,
+			"http://example.com/page",
+		);
+		expect(result.image).toBe("https://cdn.example/b.png");
+		expect(result.imageWidth).toBe(20);
+	});
+
 	it.each(["video", "audio"] as const)(
 		"tries repeated %s URLs in order until one is safe",
 		(field) => {

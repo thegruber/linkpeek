@@ -475,9 +475,14 @@ export function parseHTML(
 			null
 		);
 	};
-	const selectedImage = ogImages.find((candidate) =>
-		firstSafeUrl([candidate.get("url"), candidate.get("secure_url")]),
-	);
+	const imageUrls = (candidate: Map<string, string>) => [
+		candidate.get("url"),
+		candidate.get("secure_url"),
+	];
+	const selectedImage =
+		ogImages.find((candidate) =>
+			firstSecureUrl(imageUrls(candidate))?.startsWith("https:"),
+		) ?? ogImages.find((candidate) => firstSafeUrl(imageUrls(candidate)));
 	const ogImage = firstSecureUrl([
 		selectedImage?.get("url"),
 		selectedImage?.get("secure_url"),
