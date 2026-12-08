@@ -4,12 +4,12 @@ import {
 	DocsPage,
 	DocsTitle,
 	MarkdownCopyButton,
-	ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getMDXComponents } from "@/components/mdx";
+import { PageOpenMenu } from "@/components/page-open-menu";
 import {
 	absoluteUrl,
 	appName,
@@ -53,7 +53,8 @@ export default async function Page({ params }: Props) {
 			</DocsDescription>
 			<div className="page-actions flex min-h-11 flex-row items-center gap-2 border-ink border-b pb-6">
 				<MarkdownCopyButton markdownUrl={`${pagePath(page)}index.md`} />
-				<ViewOptionsPopover
+				<PageOpenMenu
+					pageUrl={url}
 					markdownUrl={`${url}index.md`}
 					githubUrl={`${repository}/blob/main/website/content/docs/${page.path}`}
 				/>

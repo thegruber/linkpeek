@@ -14,6 +14,17 @@ export const repository = "https://github.com/thegruber/linkpeek";
 export const npmUrl = "https://www.npmjs.com/package/linkpeek";
 export const author = "Adrian Gruber";
 
+/** A link target for values that did not come from this file: only http(s) passes. */
+export function httpHref(value: string): string {
+	let href: string;
+	try {
+		href = new URL(value).href;
+	} catch {
+		return "#";
+	}
+	return href.startsWith("https://") || href.startsWith("http://") ? href : "#";
+}
+
 /** Rate-limited preview endpoint (demo-api/ in this repository, on Vercel). */
 export const previewApi =
 	process.env.NEXT_PUBLIC_PREVIEW_API ??

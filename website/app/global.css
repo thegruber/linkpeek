@@ -155,8 +155,11 @@ body {
 	transition-duration: 160ms;
 	transition-timing-function: var(--ease-out);
 }
-.press > * {
-	transition: transform 120ms var(--ease-out);
+/* Layered, so a child's own transition utility (the Copy/Copied swap) wins. */
+@layer components {
+	.press > * {
+		transition: transform 120ms var(--ease-out);
+	}
 }
 .press:active {
 	box-shadow: inset 0 2px 0 rgb(0 0 0 / 0.18);
@@ -218,14 +221,124 @@ body {
 }
 /* Later examples swap in place; only the first card unfurls. */
 @media (prefers-reduced-motion: no-preference) {
+	/* Text rises into place. Inline text ignores the transform and only
+	   clears from its blur, which is right for a value inside a line. */
 	.swap {
-		animation: swap 200ms var(--ease-out);
+		animation: swap 380ms var(--ease-out) backwards;
+	}
+	/* A new card wipes down from the URL field, over the one before it. */
+	.card-in {
+		animation: card-in 600ms cubic-bezier(0.65, 0, 0.35, 1) backwards;
+	}
+	.card-out {
+		animation: card-out 200ms ease-in 400ms forwards;
 	}
 }
 @keyframes swap {
 	from {
 		opacity: 0;
-		filter: blur(2px);
+		filter: blur(3px);
+		transform: translateY(0.45em);
+	}
+}
+/* Both ends are spelled out: inset() cannot interpolate to "none", it would
+   flip halfway instead of wiping. */
+@keyframes card-in {
+	from {
+		clip-path: inset(0 0 100% 0);
+	}
+	to {
+		clip-path: inset(0);
+	}
+}
+/* Only matters where the old card is taller than the new one. */
+@keyframes card-out {
+	to {
+		opacity: 0;
+	}
+}
+/* Values that follow the card (the code beside it, the counters) swap a beat
+   later, in order, so cause and effect read left to right. */
+.swap[style*="--late"] {
+	animation-delay: calc(var(--late) * 55ms + 220ms);
+}
+
+/* Late arrivals (live npm figures, images that finish loading) fade in
+   instead of popping. Opacity only, so it also runs under reduced motion. */
+.fade-in {
+	animation: fade-in 200ms ease both;
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+/* Only the reveal fades: an image is held back at once. */
+.fade-image:not([data-pending]) {
+	transition: opacity 200ms ease;
+}
+.fade-image[data-pending] {
+	opacity: 0;
+}
+
+/* The mark's gesture: the eyes rise over the edge they sit on, once. The
+   wrapper clips them, so they come up from behind the edge. */
+.eyes-clip {
+	overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.eyes-rise {
+		animation: eyes-rise 400ms var(--ease-out) 500ms both;
+	}
+	/* Inside a diagram they wait for it to be seen, and stay drawn until it
+	   is armed. */
+	.bars .eyes-rise {
+		animation: none;
+	}
+	.bars[data-visible="false"] .eyes-rise {
+		transform: translateY(100%);
+	}
+	.bars[data-visible="true"] .eyes-rise {
+		animation: eyes-rise 400ms var(--ease-out) 450ms both;
+	}
+}
+@keyframes eyes-rise {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+/* Stream diagram, told once when it scrolls into view: the head is read,
+   the stream is cut at </head>, the body fades back as never downloaded,
+   and the eyes come up at the cut. */
+.stream-cut {
+	transform-origin: center top;
+}
+.stream-body {
+	opacity: 0.45;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.bars[data-visible="false"] .stream-cut {
+		transform: scaleY(0);
+	}
+	.bars[data-visible="false"] .stream-body {
+		opacity: 1;
+	}
+	.bars[data-visible="true"] .stream-cut {
+		animation: cut-drop 200ms var(--ease-out) 250ms both;
+	}
+	.bars[data-visible="true"] .stream-body {
+		animation: body-fade 400ms ease 450ms both;
+	}
+}
+@keyframes cut-drop {
+	from {
+		transform: scaleY(0);
+	}
+}
+@keyframes body-fade {
+	from {
+		opacity: 1;
 	}
 }
 
@@ -236,13 +349,13 @@ body {
 		clip-path: inset(0 0 100% 0);
 	}
 	to {
-		opacity: 1;
-		clip-path: inset(0 0 0 0);
+		clip-path: inset(0);
 	}
 }
 
+/* Fills backwards only, so the card can still dim while a request loads. */
 .unfurl {
-	animation: unfurl 300ms var(--ease-out) 120ms both;
+	animation: unfurl 300ms var(--ease-out) 120ms backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -424,7 +537,7 @@ a[href="#nd-page"].sr-only:focus-visible {
  *   under the text on hover and marks the current page.
  * - .cell: grid cells and rows. A pale orange fill sweeps in from the left
  *   and the arrow (.cell-arrow) steps forward.
- * - .press: buttons scale to 0.97 while pressed.
+ * - .press: buttons sink in place while pressed (inner shadow, label 1px down).
  * Hover is gated to fine pointers; reduced motion swaps movement for fades.
  */
 .u-line {
@@ -559,7 +672,7 @@ figure.shiki button:active,
 @media (prefers-reduced-motion: no-preference) {
 	.tag-dot[data-ok] {
 		animation: tag-in 200ms var(--ease-out) both;
-		animation-delay: calc(var(--i, 0) * 35ms + 80ms);
+		animation-delay: calc(var(--i, 0) * 35ms + 380ms);
 	}
 }
 @keyframes tag-in {

@@ -2,9 +2,10 @@
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { TextMorph } from "torph/react";
+import { FadeImage } from "@/components/fade-image";
 import { PeekingEyes } from "@/components/gaze";
 import { type CheckInput, previewChecks } from "@/lib/preview-checks";
-import { previewApi } from "@/lib/shared";
+import { httpHref, previewApi } from "@/lib/shared";
 import type { ShowcaseCard } from "@/lib/showcase";
 
 interface Card extends CheckInput {
@@ -15,10 +16,14 @@ interface Card extends CheckInput {
 type State =
 	| { kind: "example"; index: number }
 	| { kind: "loading"; url: string }
-	| { kind: "error"; message: string }
+	| { kind: "error"; message: string; url?: string }
 	| { kind: "result"; card: Card; ms: number; waitMs: number; age: number };
 
 const ROTATE_MS = 6000;
+
+// False while the server-rendered page is first shown, so nothing "swaps in"
+// on load; true once the demo is running, when content really does change.
+let live = false;
 
 /**
  * The hero: a URL field and the card linkpeek builds from it. It opens on
@@ -52,17 +57,32 @@ export function HeroDemo({
 	// example shows. Hovering or focusing the demo pauses it.
 	const [paused, setPaused] = useState(false);
 	const [rotating, setRotating] = useState(false);
-	const firstCard = useRef(true);
 	useEffect(() => {
+		live = true;
 		setRotating(
 			examples.length > 1 &&
 				!matchMedia("(prefers-reduced-motion: reduce)").matches,
 		);
 	}, [examples.length]);
+	// The next example's image is fetched ahead, so its card swaps in complete.
+	const exampleIndex = state.kind === "example" ? state.index : -1;
+	const field = useRef<HTMLInputElement>(null);
+	const shownIndex = useRef(exampleIndex);
 	useEffect(() => {
-		if (state.kind === "example" && state.index > 0) firstCard.current = false;
-		if (state.kind !== "example") firstCard.current = false;
-	}, [state]);
+		const rotated = shownIndex.current !== exampleIndex;
+		shownIndex.current = exampleIndex;
+		if (exampleIndex < 0 || examples.length < 2) return;
+		const upcoming = examples[(exampleIndex + 1) % examples.length];
+		if (upcoming?.image) new Image().src = upcoming.image;
+		// The URL in the field changes with the card: bridge it the same way.
+		if (rotated && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			field.current?.animate(
+				// Opacity only: this is the field the visitor is about to type in.
+				[{ opacity: 0 }, { opacity: 1 }],
+				{ duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+			);
+		}
+	}, [exampleIndex, examples]);
 	const next = () => {
 		if (touched.current) return;
 		setState((current) =>
@@ -77,10 +97,34 @@ export function HeroDemo({
 	const card: Card | undefined =
 		state.kind === "result"
 			? state.card
-			: state.kind === "loading"
+			: // While loading, and after an error, the last card stays in place
+				// (dimmed), so the hero keeps its height.
+				state.kind === "loading" || state.kind === "error"
 				? lastCard.current
 				: example;
 	lastCard.current = card;
+	// A card keeps the entrance it arrived with: the first one unfurls, later
+	// ones swap. Dimming it while loading must not replay either.
+	const entrance = useRef({ url: "", name: "" });
+	if (card && entrance.current.url !== card.url) {
+		entrance.current = { url: card.url, name: live ? "card-in" : "unfurl" };
+	}
+	// The card that was showing stays underneath while the next one wipes in
+	// over it, so a change is never a blank frame. Derived while rendering;
+	// it leaves when its own fade ends.
+	const dim = state.kind === "loading" || state.kind === "error";
+	const [shown, setShown] = useState({ card, dim });
+	const [leaving, setLeaving] = useState<{ card: Card; dim: boolean }>();
+	if (shown.card !== card || shown.dim !== dim) {
+		setShown({ card, dim });
+		if (shown.card && card && shown.card.url !== card.url) {
+			setLeaving(
+				live && !matchMedia("(prefers-reduced-motion: reduce)").matches
+					? { card: shown.card, dim: shown.dim }
+					: undefined,
+			);
+		}
+	}
 	const shownUrl =
 		input ||
 		(state.kind === "loading"
@@ -88,6 +132,7 @@ export function HeroDemo({
 			: (card?.url.replace(/^https?:\/\//, "").replace(/\/$/, "") ?? ""));
 
 	async function submit(value: string) {
+		if (state.kind === "loading") return;
 		touched.current = true;
 		const url = /^https?:\/\//i.test(value.trim())
 			? value.trim()
@@ -101,6 +146,7 @@ export function HeroDemo({
 			if (response.status === 429) {
 				setState({
 					kind: "error",
+					url,
 					message: "Too many previews. Try again in a minute.",
 				});
 				return;
@@ -109,6 +155,7 @@ export function HeroDemo({
 			if (!response.ok) {
 				setState({
 					kind: "error",
+					url,
 					message: data?.message ?? "This URL could not be previewed.",
 				});
 				return;
@@ -139,6 +186,7 @@ export function HeroDemo({
 		} catch {
 			setState({
 				kind: "error",
+				url,
 				message: "The preview service could not be reached.",
 			});
 		}
@@ -153,7 +201,9 @@ export function HeroDemo({
 					? // The site's answer time is not linkpeek's: show the two apart.
 						`${state.age < 120 ? "Live" : `Cached ${ago(state.age)}`} · site ${state.waitMs} ms · reading head ${Math.max(0, state.ms - state.waitMs)} ms`
 					: example
-						? `Read ${kb(example.headBytes)} of ${kb(example.pageBytes)}, then stopped`
+						? example.truncated
+							? `Read the first ${kb(example.readBytes)} of ${kb(example.pageBytes)}, then stopped`
+							: `Read ${kb(example.readBytes)} of ${kb(example.pageBytes)}, then stopped`
 						: "";
 
 	return (
@@ -179,6 +229,7 @@ export function HeroDemo({
 					</label>
 					<input
 						id="try-url"
+						ref={field}
 						type="text"
 						inputMode="url"
 						autoComplete="url"
@@ -195,8 +246,8 @@ export function HeroDemo({
 					/>
 					<button
 						type="submit"
-						disabled={state.kind === "loading"}
-						className="press group flex min-h-14 items-center justify-between gap-3 bg-mark px-5 font-mono text-[0.72rem] text-ink uppercase tracking-[0.06em] transition-[background-color,color,transform] hover:bg-ink hover:text-white disabled:opacity-60 lg:w-40"
+						aria-disabled={state.kind === "loading"}
+						className="press group flex min-h-14 items-center justify-between gap-3 bg-mark px-5 font-mono text-[0.72rem] text-ink uppercase tracking-[0.06em] transition-[background-color,color,transform,opacity] hover:bg-ink hover:text-white aria-disabled:opacity-60 lg:w-40"
 					>
 						Preview
 						<svg
@@ -217,78 +268,96 @@ export function HeroDemo({
 					aria-busy={state.kind === "loading"}
 				>
 					{card ? (
-						<a
-							key={card.url}
-							href={card.url}
-							rel="nofollow noopener noreferrer ugc"
-							className={`${state.kind === "example" && state.index === 0 && firstCard.current ? "unfurl" : "swap"} grid border border-ink bg-fd-background transition-opacity sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${state.kind === "loading" ? "opacity-40" : ""}`}
-						>
-							{card.image && (
-								// biome-ignore lint/performance/noImgElement: third-party Open Graph images
-								<img
-									src={card.image}
-									alt=""
-									width={1200}
-									height={630}
-									referrerPolicy="no-referrer"
-									onError={(event) => {
-										event.currentTarget.hidden = true;
-									}}
-									className="aspect-[1200/630] h-full w-full border-ink border-b bg-fd-muted object-cover sm:border-r sm:border-b-0"
-								/>
+						<div className="relative">
+							{leaving && (
+								<div
+									key={`out:${leaving.card.url}`}
+									aria-hidden="true"
+									className={`card-out pointer-events-none absolute inset-0 grid overflow-hidden border border-ink bg-fd-background sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${leaving.dim ? "opacity-40" : ""}`}
+									onAnimationEnd={() => setLeaving(undefined)}
+								>
+									<CardFace card={leaving.card} still />
+								</div>
 							)}
-							<span className="grid content-center gap-1.5 px-4 py-4">
-								<span className="font-mono text-fd-muted-foreground text-xs">
-									{card.host}
-								</span>
-								<strong className="line-clamp-2 font-medium text-[1.05rem] leading-snug tracking-tight">
-									{card.title ?? card.host}
-								</strong>
-								{card.description && (
-									<span className="line-clamp-3 text-fd-muted-foreground text-sm leading-snug">
-										{card.description}
-									</span>
-								)}
-							</span>
-						</a>
+							<a
+								key={card.url}
+								href={httpHref(card.url)}
+								rel="nofollow noopener noreferrer ugc"
+								className={`${entrance.current.name} relative grid border border-ink bg-fd-background transition-opacity sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${dim ? "opacity-40" : ""}`}
+							>
+								<CardFace
+									card={card}
+									still={
+										state.kind === "example" &&
+										entrance.current.name === "card-in"
+									}
+								/>
+							</a>
+						</div>
 					) : null}
-					{card && <Checks key={`checks:${card.url}`} card={card} />}
+					{card && (
+						<Checks
+							key={`checks:${card.url}`}
+							card={card}
+							dim={state.kind === "loading" || state.kind === "error"}
+						/>
+					)}
 					{!card && (
-						<div className="grid aspect-[1200/630] place-items-center border border-rule border-dashed text-fd-muted-foreground text-sm">
+						<div className="swap grid aspect-[1200/630] place-items-center border border-rule border-dashed text-fd-muted-foreground text-sm">
 							The preview card appears here.
 						</div>
 					)}
 					{/* The brand's eyes peek over the status line and read while linkpeek fetches. */}
-					<PeekingEyes
-						outline="var(--color-ink)"
-						scanning={state.kind === "loading"}
-						className="absolute right-4 bottom-0 w-12 translate-y-px sm:right-6 sm:w-16"
-					/>
+					<div className="eyes-clip absolute right-4 bottom-0 w-12 translate-y-px sm:right-6 sm:w-16">
+						<PeekingEyes
+							outline="var(--color-ink)"
+							scanning={state.kind === "loading"}
+							className="eyes-rise block w-full"
+						/>
+					</div>
 				</div>
 
 				<p
 					className={`relative flex min-h-11 min-w-0 items-center justify-between gap-4 border-ink border-t px-4 py-3 font-mono text-xs ${state.kind === "error" ? "text-fd-foreground" : "text-fd-muted-foreground"}`}
-					aria-live={state.kind === "example" ? "off" : "polite"}
 				>
-					{/* Rotating examples and errors swap plainly; the morph is kept for
-					    the visitor's own request, from "Fetching" to its result. */}
+					{/* One live region that never remounts announces the visitor's own
+					    request; the animated text beside it is visual only. */}
+					<span className="sr-only" aria-live="polite" aria-atomic="true">
+						{state.kind === "example" ? "" : status}
+					</span>
+					{/* Rotating examples and errors swap with the card's short blur; the
+					    morph is kept for the visitor's own request, from "Fetching" to
+					    its result. */}
 					{state.kind === "error" || state.kind === "example" ? (
-						<span className="min-w-0">{status}</span>
-					) : (
-						<TextMorph
-							as="span"
-							duration={280}
-							ease="cubic-bezier(0.23, 1, 0.32, 1)"
-							respectReducedMotion
+						<Swap
+							key={status}
+							order={state.kind === "error" ? 0 : 1}
+							className="min-w-0"
+							aria-hidden={state.kind === "error" || undefined}
 						>
 							{status}
-						</TextMorph>
+						</Swap>
+					) : (
+						<Swap key="request" order={0} className="min-w-0" aria-hidden>
+							<TextMorph
+								as="span"
+								duration={280}
+								ease="cubic-bezier(0.23, 1, 0.32, 1)"
+								respectReducedMotion
+							>
+								{status}
+							</TextMorph>
+						</Swap>
 					)}
 					{state.kind === "example" && (
 						<>
-							<span className="hidden sm:inline">
+							<Swap
+								key={`count:${state.index}`}
+								order={2}
+								className="hidden sm:inline"
+							>
 								snapshot {state.index + 1}/{examples.length} · {capturedLabel}
-							</span>
+							</Swap>
 							{/* Time until the next example; it stops once the visitor takes over. */}
 							<span
 								key={state.index}
@@ -306,8 +375,14 @@ export function HeroDemo({
 			</div>
 			<CodeCell
 				className={codeClassName}
-				url={state.kind === "loading" ? state.url : card?.url}
-				card={state.kind === "loading" ? undefined : card}
+				url={
+					state.kind === "loading" || state.kind === "error"
+						? (state.url ?? card?.url)
+						: card?.url
+				}
+				card={
+					state.kind === "loading" || state.kind === "error" ? undefined : card
+				}
 				error={state.kind === "error" ? state.message : undefined}
 			/>
 		</>
@@ -327,8 +402,14 @@ function CodeCell({
 	error: string | undefined;
 }) {
 	// Always three lines, so the cell keeps its height between states.
-	const note = (text: string) => (
-		<span className="text-fd-muted-foreground">{`// ${text}`}</span>
+	// Each value is keyed by its text, so a new card's values swap in one
+	// after another, just behind the card itself.
+	const note = (text: string, order: number) => (
+		<Swap
+			key={text}
+			order={order}
+			className="block min-w-0 truncate text-fd-muted-foreground"
+		>{`// ${text}`}</Swap>
 	);
 	const lines = card
 		? (
@@ -337,13 +418,13 @@ function CodeCell({
 					["description", card.description],
 					["image", card.image],
 				] as const
-			).map(([key, value]) => (
+			).map(([key, value], index) => (
 				<>
-					{`card.${key.padEnd(12, "\u00a0")}`}
-					{note(value === null ? "null" : JSON.stringify(value))}
+					<span className="shrink-0">{`card.${key.padEnd(12, "\u00a0")}`}</span>
+					{note(value === null ? "null" : JSON.stringify(value), index + 1)}
 				</>
 			))
-		: [note(error ?? "reading the <head>…"), null, null];
+		: [note(error ?? "reading the <head>…", 1), null, null];
 	return (
 		<div
 			className={`flex min-w-0 flex-col justify-center gap-4 px-5 py-7 sm:px-8 ${className}`}
@@ -362,14 +443,17 @@ function CodeCell({
 					<span className="block truncate">
 						<span className="text-fd-muted-foreground">const</span> card ={" "}
 						<span className="text-fd-muted-foreground">await</span> preview(
-						<span className="bg-block">"{url ?? "https://…"}"</span>);
+						<Swap key={url} order={0} className="bg-block">
+							"{url ?? "https://…"}"
+						</Swap>
+						);
 					</span>
 					<span className="block h-[1.7em]" />
 					{lines.map((line, index) => (
 						<span
 							// biome-ignore lint/suspicious/noArrayIndexKey: fixed three-line slot
 							key={index}
-							className="block truncate"
+							className="flex min-h-[1.7em] min-w-0"
 						>
 							{line}
 						</span>
@@ -380,18 +464,70 @@ function CodeCell({
 	);
 }
 
+// The image and text of a card. `still` draws the image without its load
+// fade: for the card on its way out, and for a rotated example, whose image
+// was fetched ahead and arrives with the wipe.
+function CardFace({ card, still }: { card: Card; still?: boolean }) {
+	const frame =
+		"block border-ink border-b bg-fd-muted sm:border-r sm:border-b-0";
+	const image = "aspect-[1200/630] h-full w-full object-cover";
+	return (
+		<>
+			{card.image &&
+				(still ? (
+					<span className={frame}>
+						{/* biome-ignore lint/performance/noImgElement: third-party Open Graph image */}
+						<img
+							src={card.image}
+							alt=""
+							width={1200}
+							height={630}
+							referrerPolicy="no-referrer"
+							className={image}
+						/>
+					</span>
+				) : (
+					<FadeImage
+						src={card.image}
+						alt=""
+						width={1200}
+						height={630}
+						referrerPolicy="no-referrer"
+						frame={frame}
+						className={image}
+					/>
+				))}
+			<span className="grid content-center gap-1.5 px-4 py-4">
+				<span className="font-mono text-fd-muted-foreground text-xs">
+					{card.host}
+				</span>
+				<strong className="line-clamp-2 font-medium text-[1.05rem] leading-snug tracking-tight">
+					{card.title ?? card.host}
+				</strong>
+				{card.description && (
+					<span className="line-clamp-3 text-fd-muted-foreground text-sm leading-snug">
+						{card.description}
+					</span>
+				)}
+			</span>
+		</>
+	);
+}
+
 // What linkpeek found, as plain presence checks on the fields Slack, X,
 // iMessage and LinkedIn read to draw the card.
-function Checks({ card }: { card: CheckInput }) {
+function Checks({ card, dim }: { card: CheckInput; dim: boolean }) {
 	const checks = previewChecks(card);
 	const found = checks.filter((check) => check.ok).length;
 	return (
-		<div className="border border-ink font-mono text-[0.7rem]">
+		<div
+			className={`border border-ink font-mono text-[0.7rem] transition-opacity ${dim ? "opacity-40" : ""}`}
+		>
 			<p className="flex items-center justify-between gap-3 border-ink border-b px-3 py-2">
 				<span className="uppercase tracking-[0.06em]">Preview tags</span>
-				<span>
+				<Swap order={1}>
 					{found}/{checks.length} found
-				</span>
+				</Swap>
 			</p>
 			<ul className="grid grid-cols-2 gap-px bg-ink sm:grid-cols-3">
 				{checks.map((check, index) => (
@@ -413,6 +549,32 @@ function Checks({ card }: { card: CheckInput }) {
 				))}
 			</ul>
 		</div>
+	);
+}
+
+// Text that follows the card: it swaps in with the card's short blur, `order`
+// steps behind it (see `.swap` in global.css). Whether it animates is fixed
+// when it mounts, so what the server rendered never "swaps in" on load.
+function Swap({
+	order,
+	className = "",
+	children,
+	...rest
+}: {
+	order: number;
+	className?: string;
+	children: React.ReactNode;
+	"aria-hidden"?: boolean;
+}) {
+	const [swap] = useState(() => (live ? "swap " : ""));
+	return (
+		<span
+			{...rest}
+			className={`${swap}${className}`}
+			style={{ "--late": order } as React.CSSProperties}
+		>
+			{children}
+		</span>
 	);
 }
 
