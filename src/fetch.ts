@@ -158,6 +158,14 @@ export async function fetchUrl(
 				signal: context.signal,
 			});
 
+			// Browsers answer redirect: "manual" with an opaque response: status
+			// 0, no Location, no body. Reading it would report an empty page.
+			if (response.type === "opaqueredirect")
+				throw new LinkpeekError(
+					"FETCH_FAILED",
+					"Redirect target is hidden by this runtime's fetch (browsers do this for manual redirects)",
+				);
+
 			if (
 				options.followRedirects !== false &&
 				REDIRECT_STATUSES.has(response.status)

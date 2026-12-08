@@ -294,6 +294,31 @@ describe("fetchUrl", () => {
 		expect(canceled).toBe(true);
 	});
 
+	it.each([
+		["following redirects", {}],
+		["with followRedirects: false", { followRedirects: false }],
+	])(
+		"rejects a browser's opaque redirect %s instead of reading an empty page",
+		async (_, options) => {
+			// Browsers answer redirect: "manual" with status 0, no Location and no
+			// body. Response can't be constructed that way, so patch the getters.
+			const opaque = new Response(null);
+			Object.defineProperty(opaque, "type", { value: "opaqueredirect" });
+			Object.defineProperty(opaque, "status", { value: 0 });
+			const fetchMock = vi.fn(async () => opaque);
+			vi.stubGlobal("fetch", fetchMock);
+
+			const error = await fetchUrl("https://example.com/start", options).catch(
+				(err: unknown) => err,
+			);
+
+			expect(error).toBeInstanceOf(LinkpeekError);
+			expect(error).toMatchObject({ code: "FETCH_FAILED" });
+			expect((error as Error).message).toMatch(/redirect/i);
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+		},
+	);
+
 	it("returns a manual redirect response when followRedirects is false", async () => {
 		const fetchMock = vi.fn(
 			async () =>
