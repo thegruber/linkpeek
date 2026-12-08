@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## 3.6.1 - 2026-12-08
+
+### Documentation
+- New benchmark run on 3.6.0 against the latest versions of the other packages (2026-12-08): linkpeek is 4.9× faster than the next package on a 500 kB page and about 20× faster than the rest. The README, the comparison notes, the website and the bundled agent skill (`skills/linkpeek/SKILL.md`) use the new numbers.
+- The install footprint is now measured at 8 packages and 2.2 MB, so the README and site say 1.5× smaller than the next package instead of 2.4×. Most of the change comes from the dependency tree: `dom-serializer` 3.2.0 now adds a second `entities` package, which also makes a fresh install of older linkpeek versions bigger.
+
 ## 3.6.0 - 2026-12-07
 
 ### Added

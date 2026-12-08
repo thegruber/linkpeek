@@ -29,38 +29,40 @@ Do not position linkpeek as:
 | `unfurl.js` | Rich Node metadata with fetched oEmbed support | Richer nested output; not focused on small edge-runtime preview extraction |
 | `url-metadata` | Broad page metadata extraction | Broader output shape than preview cards |
 
-## Latest measurements (2026-11-15)
+## Latest measurements (2026-12-08)
 
-Linux x64 (2 vCPU Intel Xeon 2.20 GHz), Node.js 24.22.2, npm 11.19.1. The website's [benchmark page](https://linkpeek.js.org/benchmarks/) renders these numbers from [`website/data/benchmarks.json`](../website/data/benchmarks.json); the three raw harness runs are in [`benchmarks/competitive/results/2026-11-15`](../benchmarks/competitive/results/2026-11-15). linkpeek was measured from the unreleased 3.0.0 source (merge commit `bd1c9df`); the runs report `dirty: true` only because an untracked, generated `website/AGENTS.md` was present. The previous release run is kept in [`results/2026-11-14`](../benchmarks/competitive/results/2026-11-14): 1.36, 1.23, 0.71 and 2.80 ms for linkpeek 2.1.7.
+Linux x64 (4 vCPU Intel Xeon 2.20 GHz), Node.js 24.22.2, npm 11.19.1. The website's [benchmark page](https://linkpeek.js.org/benchmarks/) renders these numbers from [`website/data/benchmarks.json`](../website/data/benchmarks.json); the three raw harness runs are in [`benchmarks/competitive/results/2026-12-08`](../benchmarks/competitive/results/2026-12-08). linkpeek was measured at commit `d0fb97c` from PR #105 (`dirty: false`), whose preview code matches the published 3.6.0; only the CLI help text differs. The previous run is kept in [`results/2026-11-15`](../benchmarks/competitive/results/2026-11-15) (linkpeek 3.0.0 on a 2 vCPU machine: 1.44, 1.58, 0.73 and 2.76 ms); do not mix the two tables.
 
 Same-corpus speed, median of three run medians in ms per end-to-end preview:
 
 | Package | og-standard (611 B) | all-fields (2.3 kB) | recipe-blog (724 B) | large (500 kB) |
 | --- | ---: | ---: | ---: | ---: |
-| linkpeek 3.0.0 | 1.44 | 1.58 | 0.73 | 2.76 |
-| unfurl.js 6.4.0 | 1.02 | 0.84 | 0.54 | 10.99 |
-| link-preview-js 6.0.0 (fetch+parse)* | 1.95 | 1.99 | 1.22 | 48.57 |
-| open-graph-scraper 6.13.0 (fetch+parse)** | 1.93 | 2.16 | 1.72 | 376.79 |
-| url-metadata 6.3.1 | 3.10 | 3.22 | 2.36 | 49.48 |
-| metascraper 5.58.6 (+7 rules) | 3.49 | 1.94 | 2.71 | 62.60 |
+| linkpeek 3.6.0 | 0.93 | 0.88 | 0.52 | 1.56 |
+| unfurl.js 6.4.0 | 0.68 | 0.53 | 0.35 | 7.64 |
+| link-preview-js 6.0.1 (fetch+parse)* | 1.17 | 1.30 | 0.80 | 32.75 |
+| open-graph-scraper 6.14.0 (fetch+parse)** | 1.25 | 1.44 | 1.02 | 240.50 |
+| url-metadata 6.3.1 | 1.89 | 1.94 | 1.46 | 34.18 |
+| metascraper 5.59.3 (+7 rules) | 1.97 | 1.15 | 1.42 | 60.80 |
 
 \* link-preview-js rejects private IP-literal hosts and is measured via native fetch plus `getPreviewFromContent()`.
-\*\* open-graph-scraper 6.13.0 rejects non-public addresses with no opt-out and is measured via native fetch plus `ogs({ html })`. Earlier tables measured its own fetch path, so its large-page number is not comparable across dates.
+\*\* open-graph-scraper rejects non-public addresses with no opt-out (since 6.13.0) and is measured via native fetch plus `ogs({ html })`. Tables before 2026-11-14 measured its own fetch path, so its large-page number is not comparable across those dates.
 
-These runs were steady: every package's three large-page medians stayed within about 20%. On this 2-vCPU machine small-page medians can still move between runs (linkpeek's all-fields runs were 1.60, 1.58 and 1.34 ms; an earlier run of `src/` at `bacb95a` gave 1.28 ms, and an interleaved same-process A/B of the two builds measured them within 2% of each other), so differences of a few tenths of a millisecond are within noise.
+The three runs were taken only while the machine was otherwise idle (load average below 0.8 at the start and below 1.5 at the end of each run); earlier attempts that day under load from other work were discarded. linkpeek's and unfurl.js's large-page medians stayed within 10% across the runs, and every small-page median within about 10%. metascraper (36, 61 and 63 ms) and url-metadata (32, 43 and 34 ms) moved more on the large page, so read those two as ranges.
 
 Clean install footprint (`npm install --ignore-scripts`, same command as below):
 
 | Package | Version | Installed packages | `node_modules` |
 | --- | --- | ---: | ---: |
-| linkpeek | 2.1.7 | 7 | 1,360 KiB |
+| linkpeek | 3.6.0 | 8 | 2,216 KiB |
 | unfurl.js | 6.4.0 | 16 | 3,236 KiB |
-| link-preview-js | 6.0.0 | 18 | 8,108 KiB |
-| url-metadata | 6.3.1 | 30 | 10,692 KiB |
-| open-graph-scraper | 6.13.0 | 27 | 11,316 KiB |
-| metascraper + 7 rules | 5.58.6 (rules 5.58.4–5.58.5) | 128 | 83,088 KiB |
+| link-preview-js | 6.0.1 | 18 | 8,152 KiB |
+| url-metadata | 6.3.1 | 30 | 10,728 KiB |
+| open-graph-scraper | 6.14.0 | 28 | 14,112 KiB |
+| metascraper + 7 rules | 5.59.3 | 126 | 83,964 KiB |
 
-Honest reading: unfurl.js is faster than linkpeek on every small fixture on this machine; the gap is a fraction of a millisecond. unfurl.js (like url-metadata) requests pages with `node-fetch` over Node's `http` module, which costs less per request than the platform `fetch` linkpeek uses to run unchanged on Bun, Deno and Workers. Among the packages measured on `fetch`, linkpeek is fastest on every fixture. On the large head-first fixture linkpeek is about 4.0× faster than unfurl.js and 17× or more faster than the other packages because it stops after the head. Absolute timings are higher than the August Apple-silicon run; do not mix the two tables.
+The previous table listed linkpeek 2.1.7 at 7 packages and 1,360 KiB. Reinstalled on 2026-12-08, 2.1.7 is also 8 packages and 1,892 KiB: `dom-serializer` 3.2.0 (2026-12-03) now pulls `entities` 9 next to htmlparser2's `entities` 8. linkpeek's own files grew by about 320 KiB: the `linkpeek/node` and `linkpeek/links` entry points, and since 3.4.3 a copy of htmlparser2 in the CommonJS build (about 90 KB) so Jest and other CommonJS loaders can require it.
+
+Honest reading: unfurl.js is faster than linkpeek on every small fixture on this machine; the gap is about a quarter of a millisecond. unfurl.js (like url-metadata) requests pages with `node-fetch` over Node's `http` module, which costs less per request than the platform `fetch` linkpeek uses to run unchanged on Bun, Deno and Workers. Among the packages measured on `fetch`, linkpeek is fastest on every fixture. On the large head-first fixture linkpeek is about 4.9× faster than unfurl.js and 20× or more faster than the other packages because it stops after the head.
 
 ### Security changes since August (verified 2026-11-14)
 
