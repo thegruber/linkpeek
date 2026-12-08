@@ -346,9 +346,15 @@ function isSensitiveRequestHeader(name: string): boolean {
 }
 
 /**
- * Whether the stream has already ended, without waiting on the network. A
- * stream that has closed answers within the current task, so anything still
- * pending after one timer tick counts as more data.
+ * How long to wait for the end of a body that reached maxBytes exactly. An
+ * end that has already arrived can still take a few event-loop turns to come
+ * through, e.g. from Node's zlib threadpool for a compressed body.
+ */
+const END_GRACE_MS = 20;
+
+/**
+ * Whether the stream ends right here, without waiting on the network: anything
+ * still pending after END_GRACE_MS counts as more data.
  */
 async function endedAlready(
 	reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -361,7 +367,7 @@ async function endedAlready(
 				() => false,
 			),
 			new Promise<boolean>((resolve) => {
-				timer = setTimeout(resolve, 0, false);
+				timer = setTimeout(resolve, END_GRACE_MS, false);
 			}),
 		]);
 	} finally {

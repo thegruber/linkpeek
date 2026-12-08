@@ -77,7 +77,7 @@ Extracted resource URLs are resolved against the document base and limited to HT
 | `themeColor` | `string \| null` | Theme color |
 | `oEmbedUrl` | `string \| null` | Discovered oEmbed endpoint URL. Not fetched |
 | `markdownUrl` | `string \| null` | Discovered Markdown alternate URL from `<link rel="alternate" type="text/markdown">` or an HTTP `Link` response header. Not fetched |
-| `truncated` | `boolean` | `maxBytes` cut the response before the end of `<head>` (or of the document with `includeBodyContent`); raise `maxBytes` to read later tags. `parseHTML()` returns `false` |
+| `truncated` | `boolean` | `maxBytes` cut the response before the end of `<head>` (or of the document with `includeBodyContent`), or the body was exactly `maxBytes` long and its end had not arrived yet; raise `maxBytes` to read later tags. `parseHTML()` returns `false` |
 
 ## Parse existing HTML [#parse]
 
