@@ -40,6 +40,7 @@ export const metadata: Metadata = {
 	],
 	icons: {
 		icon: [
+			{ url: `${basePath}favicon.ico`, sizes: "32x32" },
 			{ url: `${basePath}favicon.svg`, type: "image/svg+xml" },
 			{ url: `${basePath}icon-512.png`, type: "image/png", sizes: "512x512" },
 		],
