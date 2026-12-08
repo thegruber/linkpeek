@@ -5,7 +5,7 @@ import { TextMorph } from "torph/react";
 import { FadeImage } from "@/components/fade-image";
 import { PeekingEyes } from "@/components/gaze";
 import { type CheckInput, previewChecks } from "@/lib/preview-checks";
-import { previewApi } from "@/lib/shared";
+import { httpHref, previewApi } from "@/lib/shared";
 import type { ShowcaseCard } from "@/lib/showcase";
 
 interface Card extends CheckInput {
@@ -281,7 +281,7 @@ export function HeroDemo({
 							)}
 							<a
 								key={card.url}
-								href={card.url}
+								href={httpHref(card.url)}
 								rel="nofollow noopener noreferrer ugc"
 								className={`${entrance.current.name} relative grid border border-ink bg-fd-background transition-opacity sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] ${dim ? "opacity-40" : ""}`}
 							>

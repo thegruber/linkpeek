@@ -7,6 +7,7 @@ import {
 } from "fumadocs-ui/components/ui/popover";
 import { ChevronDown, ExternalLink, FileText } from "lucide-react";
 import { type Brand, BrandIcon } from "@/components/brand-icons";
+import { httpHref } from "@/lib/shared";
 
 // The docs page's "Open" menu. Fumadocs ships one, but it draws Anthropic's
 // mark for Claude and its icons cannot be changed, so this is the same menu
@@ -52,7 +53,7 @@ export function PageOpenMenu({
 				{items.map((item) => (
 					<a
 						key={item.href}
-						href={item.href}
+						href={httpHref(item.href)}
 						rel="noreferrer noopener"
 						target="_blank"
 						className="inline-flex items-center gap-2 rounded-lg p-2 text-sm hover:bg-fd-accent hover:text-fd-accent-foreground"
