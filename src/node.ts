@@ -288,47 +288,60 @@ export function createPinnedFetch(
 						res.destroy();
 						return;
 					}
-					settled = true;
-					cleanupAbort();
 
-					const status = res.statusCode ?? 200;
-					const responseHeaders = toWebHeaders(res.headers);
+					let decoders: Readable[] = [];
+					let webBody: ReadableStream<Uint8Array> | null = null;
+					try {
+						const status = res.statusCode ?? 200;
+						const statusText = res.statusMessage ?? "";
+						const responseHeaders = toWebHeaders(res.headers);
 
-					if (
-						NULL_BODY_STATUSES.has(status) ||
-						REDIRECT_STATUSES.has(status) ||
-						method === "HEAD"
-					) {
-						res.resume();
-						res.destroy();
-						const response = new Response(null, {
-							status,
-							statusText: res.statusMessage ?? "",
-							headers: responseHeaders,
-						});
+						let response: Response;
+						if (
+							NULL_BODY_STATUSES.has(status) ||
+							REDIRECT_STATUSES.has(status) ||
+							method === "HEAD"
+						) {
+							response = new Response(null, {
+								status,
+								statusText,
+								headers: responseHeaders,
+							});
+							res.resume();
+							res.destroy();
+						} else {
+							const decoded = createDecodedStream(res, responseHeaders);
+							decoders = decoded.decoders;
+							webBody = readableToWebStream(
+								decoded.stream,
+								decoders,
+								res,
+								req,
+								signal,
+							);
+							response = new Response(webBody, {
+								status,
+								statusText,
+								headers: responseHeaders,
+							});
+						}
+
 						defineResponseUrl(response, url.href);
+						settled = true;
+						cleanupAbort();
 						resolveResponse(response);
-						return;
+					} catch (err) {
+						webBody?.cancel().catch(() => {});
+						for (const decoder of decoders) decoder.destroy();
+						res.destroy();
+						fail(
+							new LinkpeekError(
+								"FETCH_FAILED",
+								`Invalid HTTP response: ${err instanceof Error ? err.message : String(err)}`,
+								{ cause: err },
+							),
+						);
 					}
-
-					const { stream, decoders } = createDecodedStream(
-						res,
-						responseHeaders,
-					);
-					const webBody = readableToWebStream(
-						stream,
-						decoders,
-						res,
-						req,
-						signal,
-					);
-					const response = new Response(webBody, {
-						status,
-						statusText: res.statusMessage ?? "",
-						headers: responseHeaders,
-					});
-					defineResponseUrl(response, url.href);
-					resolveResponse(response);
 				},
 			);
 

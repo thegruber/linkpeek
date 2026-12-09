@@ -75,7 +75,9 @@ export function isPrivateHost(hostname: string): boolean {
 
 /** isPrivateHost for a hostname the URL parser already normalised. */
 export function isPrivateUrlHost(hostname: string): boolean {
-	const host = hostname.replace(/\.+$/, "");
+	let end = hostname.length;
+	while (end > 0 && hostname.charCodeAt(end - 1) === 46) end--;
+	const host = end === hostname.length ? hostname : hostname.slice(0, end);
 	if (!host) return true;
 
 	if (host.startsWith("[")) {

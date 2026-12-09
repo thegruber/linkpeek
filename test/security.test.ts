@@ -284,4 +284,15 @@ describe("isPrivateHost normalization", () => {
 		).toThrow("private");
 		expect(() => validateUrl("http://metadata/")).toThrow("private");
 	});
+
+	it("strips trailing dots in linear time without ReDoS on interior dot runs", () => {
+		expect(isPrivateHost("localhost...")).toBe(true);
+		expect(isPrivateHost("...")).toBe(true);
+
+		const dotted = `a${".".repeat(100_000)}b.com`;
+		const start = performance.now();
+		expect(() => validateUrl(`http://${dotted}/`)).not.toThrow();
+		expect(isPrivateHost(dotted)).toBe(false);
+		expect(performance.now() - start).toBeLessThan(500);
+	});
 });
