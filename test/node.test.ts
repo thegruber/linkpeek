@@ -1,5 +1,5 @@
 import http from "node:http";
-import type { AddressInfo } from "node:net";
+import net, { type AddressInfo } from "node:net";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LinkpeekError, preview } from "../src/index.js";
@@ -490,5 +490,41 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 			// consume
 		}
 		expect((await customHandle.result).links[0].preview?.title).toBe("Custom");
+	});
+
+	it("rejects with FETCH_FAILED on malformed HTTP status lines instead of throwing uncaught", async () => {
+		let rawResponse = "";
+		const rawServer = net.createServer((socket) => {
+			socket.on("error", () => {});
+			socket.once("data", () => {
+				socket.end(rawResponse);
+			});
+		});
+		await new Promise<void>((resolve) =>
+			rawServer.listen(0, "127.0.0.1", resolve),
+		);
+		const rawPort = (rawServer.address() as AddressInfo).port;
+		const pinnedFetch = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+		});
+
+		try {
+			for (const response of [
+				"HTTP/1.1 999 X\r\nContent-Length: 0\r\n\r\n",
+				"HTTP/1.1 200 a\x01b\r\nContent-Length: 0\r\n\r\n",
+				"HTTP/1.1 204 a\x01b\r\n\r\n",
+			]) {
+				rawResponse = response;
+				await expect(
+					pinnedFetch(`http://pinned.test:${rawPort}/`),
+				).rejects.toMatchObject({
+					name: "LinkpeekError",
+					code: "FETCH_FAILED",
+				});
+			}
+		} finally {
+			await new Promise<void>((resolve) => rawServer.close(() => resolve()));
+		}
 	});
 });

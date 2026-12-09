@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## 3.6.6 - 2026-12-09
+
+### Fixed
+- `createPinnedFetch()` in `linkpeek/node` now catches malformed HTTP response status lines and headers (such as status codes outside 200–599 or control bytes in the reason phrase) and rejects with `LinkpeekError` (`FETCH_FAILED`) instead of throwing an uncaught exception or hanging the request.
+- `isPrivateHost()` and `validateUrl()` now strip trailing dots in linear time instead of using `/\.+$/`, fixing quadratic ReDoS on hostnames with long interior runs of dots.
+
 ## 3.6.5 - 2026-12-08
 
 ### Fixed
