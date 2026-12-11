@@ -46,6 +46,10 @@ export interface PinnedFetchOptions {
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_CONTENT_ENCODINGS = 3;
+// Body chunks that arrive in the same turn of the event loop are merged up to
+// this size, so a server sending 1-byte chunks can't cost one stream chunk
+// (and one read) per byte.
+const MERGE_CHUNK_BYTES = 64 * 1024;
 
 let defaultPublicFetch: typeof globalThis.fetch | null = null;
 let defaultPrivateFetch: typeof globalThis.fetch | null = null;
@@ -470,20 +474,41 @@ function readableToWebStream(
 			}
 			signal?.addEventListener("abort", onAbort, { once: true });
 
-			stream.on("data", (chunk: Buffer | string) => {
-				if (done) return;
-				const bytes =
-					typeof chunk === "string"
-						? new TextEncoder().encode(chunk)
-						: new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-				controller.enqueue(bytes);
+			let pending: Buffer[] = [];
+			let pendingBytes = 0;
+			let flushQueued = false;
+			const flush = () => {
+				flushQueued = false;
+				if (done || pendingBytes === 0) return;
+				const merged =
+					pending.length === 1
+						? pending[0]
+						: Buffer.concat(pending, pendingBytes);
+				pending = [];
+				pendingBytes = 0;
+				controller.enqueue(
+					new Uint8Array(merged.buffer, merged.byteOffset, merged.byteLength),
+				);
 				if (controller.desiredSize !== null && controller.desiredSize <= 0) {
 					stream.pause();
+				}
+			};
+
+			stream.on("data", (chunk: Buffer | string) => {
+				if (done) return;
+				const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+				pending.push(bytes);
+				pendingBytes += bytes.byteLength;
+				if (pendingBytes >= MERGE_CHUNK_BYTES) flush();
+				else if (!flushQueued) {
+					flushQueued = true;
+					setImmediate(flush);
 				}
 			});
 
 			stream.on("end", () => {
 				if (done) return;
+				flush();
 				done = true;
 				signal?.removeEventListener("abort", onAbort);
 				controller.close();

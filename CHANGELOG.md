@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## 3.6.7 - 2026-12-11
+
+### Fixed
+- A response without a `Content-Type` header is now sniffed from its first 1,445 bytes only, as browsers do. Before, every new chunk re-read the whole body so far, so a server sending whitespace in 1-byte chunks could block the event loop for seconds, past the `timeout`.
+- `createPinnedFetch()` in `linkpeek/node` now merges body chunks that arrive in the same event-loop turn (up to 64 KB) before handing them to the response stream. A body sent in 1-byte chunks no longer becomes one stream chunk per byte, which cost hundreds of MB of memory on a 2 MB page. Both found by a security review in pkcprotocol/pkc-js.
+
 ## 3.6.6 - 2026-12-09
 
 ### Fixed
