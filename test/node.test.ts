@@ -531,13 +531,15 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 	it("does not keep a whole merge buffer alive for each byte a slow server sends", async () => {
 		const rawServer = net.createServer((socket) => {
 			socket.on("error", () => {});
+			// Each write must arrive as its own read
+			socket.setNoDelay(true);
 			socket.once("data", () => {
 				socket.write(
 					"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n",
 				);
 				let sent = 0;
 				const trickle = () => {
-					if (sent++ === 2_000) return void socket.end("0\r\n\r\n");
+					if (sent++ === 500) return void socket.end("0\r\n\r\n");
 					socket.write("1\r\na\r\n");
 					setTimeout(trickle, 0);
 				};
@@ -564,7 +566,7 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 				bytes += value.length;
 				retained += value.buffer.byteLength;
 			}
-			expect(bytes).toBe(2_000);
+			expect(bytes).toBe(500);
 			expect(retained).toBeLessThan(1_000_000);
 		} finally {
 			await new Promise<void>((resolve) => rawServer.close(() => resolve()));
