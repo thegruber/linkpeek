@@ -1185,6 +1185,24 @@ describe("fetch hardening", () => {
 		expect(result.html).toContain("<title>BOM</title>");
 	});
 
+	it("sniffs only a bounded prefix when a body without Content-Type arrives in 1-byte chunks", async () => {
+		let sent = 0;
+		const result = await fetchUrl("https://example.com", {
+			fetch: async () =>
+				new Response(
+					new ReadableStream<Uint8Array>({
+						pull(controller) {
+							if (sent++ < 100_000) controller.enqueue(new Uint8Array([0x20]));
+							else controller.close();
+						},
+					}),
+				),
+			maxBytes: 200_000,
+		});
+		expect(result.isHtml).toBe(false);
+		expect(sent).toBeLessThan(2_000);
+	});
+
 	it("reports truncated when maxBytes ends before </head>", async () => {
 		const page = `<html><head><style>${"a{}".repeat(20_000)}</style><meta property="og:title" content="late"></head><body></body></html>`;
 		const cut = await fetchUrl("https://example.com", {

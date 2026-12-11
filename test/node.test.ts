@@ -492,6 +492,87 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 		expect((await customHandle.result).links[0].preview?.title).toBe("Custom");
 	});
 
+	it("merges a body sent in 1-byte chunks into few stream chunks", async () => {
+		const rawServer = net.createServer((socket) => {
+			socket.on("error", () => {});
+			socket.once("data", () => {
+				socket.end(
+					`HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n${"1\r\na\r\n".repeat(100_000)}0\r\n\r\n`,
+				);
+			});
+		});
+		await new Promise<void>((resolve) =>
+			rawServer.listen(0, "127.0.0.1", resolve),
+		);
+		const rawPort = (rawServer.address() as AddressInfo).port;
+		const pinnedFetch = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+		});
+
+		try {
+			const response = await pinnedFetch(`http://pinned.test:${rawPort}/`);
+			const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+			let reads = 0;
+			let bytes = 0;
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				reads++;
+				bytes += value.length;
+			}
+			expect(bytes).toBe(100_000);
+			expect(reads).toBeLessThan(100);
+		} finally {
+			await new Promise<void>((resolve) => rawServer.close(() => resolve()));
+		}
+	});
+
+	it("does not keep a whole merge buffer alive for each byte a slow server sends", async () => {
+		const rawServer = net.createServer((socket) => {
+			socket.on("error", () => {});
+			// Each write must arrive as its own read
+			socket.setNoDelay(true);
+			socket.once("data", () => {
+				socket.write(
+					"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n",
+				);
+				let sent = 0;
+				const trickle = () => {
+					if (sent++ === 500) return void socket.end("0\r\n\r\n");
+					socket.write("1\r\na\r\n");
+					setTimeout(trickle, 0);
+				};
+				trickle();
+			});
+		});
+		await new Promise<void>((resolve) =>
+			rawServer.listen(0, "127.0.0.1", resolve),
+		);
+		const rawPort = (rawServer.address() as AddressInfo).port;
+		const pinnedFetch = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => [{ address: "127.0.0.1", family: 4 }],
+		});
+
+		try {
+			const response = await pinnedFetch(`http://pinned.test:${rawPort}/`);
+			const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+			let bytes = 0;
+			let retained = 0;
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				bytes += value.length;
+				retained += value.buffer.byteLength;
+			}
+			expect(bytes).toBe(500);
+			expect(retained).toBeLessThan(1_000_000);
+		} finally {
+			await new Promise<void>((resolve) => rawServer.close(() => resolve()));
+		}
+	});
+
 	it("rejects with FETCH_FAILED on malformed HTTP status lines instead of throwing uncaught", async () => {
 		let rawResponse = "";
 		const rawServer = net.createServer((socket) => {

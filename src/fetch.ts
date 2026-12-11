@@ -428,7 +428,12 @@ async function readFetchResponse(
 		totalBytes += chunk.length;
 
 		if (sniffing) {
-			const verdict = sniffHtml(combineChunks(chunks, totalBytes), false);
+			// Like browsers, decide from the first SNIFF_BYTES only. Re-reading a
+			// longer prefix on every chunk would cost quadratic time.
+			const verdict = sniffHtml(
+				combineChunks(chunks, totalBytes).subarray(0, SNIFF_BYTES),
+				totalBytes >= SNIFF_BYTES,
+			);
 			if (verdict === false) break;
 			if (verdict === true) {
 				sniffing = false;
@@ -459,7 +464,8 @@ async function readFetchResponse(
 	reader.cancel().catch(() => {});
 
 	const combined = combineChunks(chunks, totalBytes);
-	if (sniffing && sniffHtml(combined, true)) isHtml = true;
+	if (sniffing && sniffHtml(combined.subarray(0, SNIFF_BYTES), true))
+		isHtml = true;
 	if (headDetector && !headDecoder && isHtml) {
 		headDecoder = createTextDecoder(detectCharset(headerCharset, combined));
 		headDetector.write(headDecoder.decode(combined, { stream: true }));
@@ -594,6 +600,9 @@ function parseLinkParams(raw: string): Map<string, string> {
 	}
 	return params;
 }
+
+// WHATWG MIME sniffing reads at most this many bytes (the "resource header").
+const SNIFF_BYTES = 1445;
 
 // WHATWG MIME sniffing patterns for HTML (plus <meta>, which many pages
 // start with), matched case-insensitively after leading whitespace and a BOM.

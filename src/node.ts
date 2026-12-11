@@ -46,6 +46,10 @@ export interface PinnedFetchOptions {
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_CONTENT_ENCODINGS = 3;
+// Body chunks that arrive in the same turn of the event loop are merged up to
+// this size, so a server sending 1-byte chunks can't cost one stream chunk
+// (and one read) per byte.
+const MERGE_CHUNK_BYTES = 64 * 1024;
 
 let defaultPublicFetch: typeof globalThis.fetch | null = null;
 let defaultPrivateFetch: typeof globalThis.fetch | null = null;
@@ -470,20 +474,51 @@ function readableToWebStream(
 			}
 			signal?.addEventListener("abort", onAbort, { once: true });
 
-			stream.on("data", (chunk: Buffer | string) => {
-				if (done) return;
-				const bytes =
-					typeof chunk === "string"
-						? new TextEncoder().encode(chunk)
-						: new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+			const enqueue = (bytes: Uint8Array) => {
 				controller.enqueue(bytes);
 				if (controller.desiredSize !== null && controller.desiredSize <= 0) {
 					stream.pause();
+				}
+			};
+
+			// Smaller chunks are copied into one buffer at once, so each of them
+			// can be collected right away instead of living until the flush.
+			const pending = new Uint8Array(MERGE_CHUNK_BYTES);
+			let pendingBytes = 0;
+			let flushQueued = false;
+			// A synchronous flush can leave an earlier setImmediate queued; it then
+			// flushes whatever arrived since, a little early, which is harmless.
+			const flush = () => {
+				flushQueued = false;
+				if (done || pendingBytes === 0) return;
+				// A copy, so a slow server's few bytes never pin the whole buffer.
+				const merged = pending.slice(0, pendingBytes);
+				pendingBytes = 0;
+				enqueue(merged);
+			};
+
+			stream.on("data", (chunk: Buffer | string) => {
+				if (done) return;
+				const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+				if (bytes.byteLength >= MERGE_CHUNK_BYTES) {
+					flush();
+					enqueue(
+						new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+					);
+					return;
+				}
+				if (pendingBytes + bytes.byteLength > MERGE_CHUNK_BYTES) flush();
+				pending.set(bytes, pendingBytes);
+				pendingBytes += bytes.byteLength;
+				if (!flushQueued) {
+					flushQueued = true;
+					setImmediate(flush);
 				}
 			});
 
 			stream.on("end", () => {
 				if (done) return;
+				flush();
 				done = true;
 				signal?.removeEventListener("abort", onAbort);
 				controller.close();
