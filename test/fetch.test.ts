@@ -1187,7 +1187,6 @@ describe("fetch hardening", () => {
 
 	it("sniffs only a bounded prefix when a body without Content-Type arrives in 1-byte chunks", async () => {
 		let sent = 0;
-		const started = performance.now();
 		const result = await fetchUrl("https://example.com", {
 			fetch: async () =>
 				new Response(
@@ -1201,7 +1200,7 @@ describe("fetch hardening", () => {
 			maxBytes: 200_000,
 		});
 		expect(result.isHtml).toBe(false);
-		expect(performance.now() - started).toBeLessThan(1_000);
+		expect(sent).toBeLessThan(2_000);
 	});
 
 	it("reports truncated when maxBytes ends before </head>", async () => {
