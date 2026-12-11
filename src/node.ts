@@ -474,33 +474,42 @@ function readableToWebStream(
 			}
 			signal?.addEventListener("abort", onAbort, { once: true });
 
-			let pending: Buffer[] = [];
-			let pendingBytes = 0;
-			let flushQueued = false;
-			const flush = () => {
-				flushQueued = false;
-				if (done || pendingBytes === 0) return;
-				const merged =
-					pending.length === 1
-						? pending[0]
-						: Buffer.concat(pending, pendingBytes);
-				pending = [];
-				pendingBytes = 0;
-				controller.enqueue(
-					new Uint8Array(merged.buffer, merged.byteOffset, merged.byteLength),
-				);
+			const enqueue = (bytes: Uint8Array) => {
+				controller.enqueue(bytes);
 				if (controller.desiredSize !== null && controller.desiredSize <= 0) {
 					stream.pause();
 				}
 			};
 
+			// Smaller chunks are copied into one buffer at once, so each of them
+			// can be collected right away instead of living until the flush.
+			let pending: Uint8Array | null = null;
+			let pendingBytes = 0;
+			let flushQueued = false;
+			const flush = () => {
+				flushQueued = false;
+				if (done || !pending) return;
+				const merged = pending.subarray(0, pendingBytes);
+				pending = null;
+				pendingBytes = 0;
+				enqueue(merged);
+			};
+
 			stream.on("data", (chunk: Buffer | string) => {
 				if (done) return;
 				const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
-				pending.push(bytes);
+				if (bytes.byteLength >= MERGE_CHUNK_BYTES) {
+					flush();
+					enqueue(
+						new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+					);
+					return;
+				}
+				if (pendingBytes + bytes.byteLength > MERGE_CHUNK_BYTES) flush();
+				pending ??= new Uint8Array(MERGE_CHUNK_BYTES);
+				pending.set(bytes, pendingBytes);
 				pendingBytes += bytes.byteLength;
-				if (pendingBytes >= MERGE_CHUNK_BYTES) flush();
-				else if (!flushQueued) {
+				if (!flushQueued) {
 					flushQueued = true;
 					setImmediate(flush);
 				}
