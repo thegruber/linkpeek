@@ -483,14 +483,16 @@ function readableToWebStream(
 
 			// Smaller chunks are copied into one buffer at once, so each of them
 			// can be collected right away instead of living until the flush.
-			let pending: Uint8Array | null = null;
+			const pending = new Uint8Array(MERGE_CHUNK_BYTES);
 			let pendingBytes = 0;
 			let flushQueued = false;
+			// A synchronous flush can leave an earlier setImmediate queued; it then
+			// flushes whatever arrived since, a little early, which is harmless.
 			const flush = () => {
 				flushQueued = false;
-				if (done || !pending) return;
-				const merged = pending.subarray(0, pendingBytes);
-				pending = null;
+				if (done || pendingBytes === 0) return;
+				// A copy, so a slow server's few bytes never pin the whole buffer.
+				const merged = pending.slice(0, pendingBytes);
 				pendingBytes = 0;
 				enqueue(merged);
 			};
@@ -506,7 +508,6 @@ function readableToWebStream(
 					return;
 				}
 				if (pendingBytes + bytes.byteLength > MERGE_CHUNK_BYTES) flush();
-				pending ??= new Uint8Array(MERGE_CHUNK_BYTES);
 				pending.set(bytes, pendingBytes);
 				pendingBytes += bytes.byteLength;
 				if (!flushQueued) {
