@@ -82,3 +82,15 @@ Please include:
 - expected metadata vs actual metadata
 - Node.js version
 - minimal reproducible snippet
+
+## Maintenance and releases
+
+Start with a fixture for a reported bug, a documentation correction, or a review of an open PR. For a deprecation, document the replacement in the changelog and keep the old API until a major release.
+
+1. Start from a clean, up-to-date `main` that already includes a dated `## x.y.z - YYYY-MM-DD` changelog entry. Use Node 24 and the npm version in `packageManager`.
+2. With GitHub release access and `GITHUB_TOKEN` set, run `npm run release -- patch --ci` (choose `minor` or `major` as appropriate). This runs quality checks, updates versions, pushes the commit and tag, and creates the GitHub release with a CycloneDX inventory.
+3. Check both Publish and JSR for the tag. If npm is still processing the version, rerun only `verify` once it appears. For a digest mismatch, [rebuild the tag](https://linkpeek.js.org/trust/#verify) before taking action. Treat an unexplained mismatch as a [security report](SECURITY.md). Do not rerun the publish job for an existing version.
+
+For a planned handover, have the incoming maintainer reproduce a release and review the next one together. Announce the change publicly, verify the new maintainer's own GitHub, npm and JSR access and update the [maintenance page](https://linkpeek.js.org/trust/). Never transfer personal tokens.
+
+For a file-based audit, run [OpenSSF Scorecard](https://github.com/ossf/scorecard) with `scorecard --local=. --show-details` in a fresh clone before installing dependencies. This skips hosted settings such as branch protection.
