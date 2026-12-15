@@ -1,0 +1,48 @@
+---
+title: "Trust & maintenance"
+metaTitle: "Who maintains linkpeek and how to verify a release"
+description: "Check who maintains linkpeek, which projects use it, how updates work and how to compare an npm package with a build from its Git tag."
+heading: "Trust & maintenance"
+---
+
+[Adrian Gruber](https://github.com/thegruber) is the sole maintainer of linkpeek. There is currently no backup publisher. If your project depends on a particular version, keep your lockfile and review the [changelog](https://github.com/thegruber/linkpeek/blob/main/CHANGELOG.md) before upgrading.
+
+## What changes between releases [#updates]
+
+Breaking changes to the documented API require a major release. Minor versions can add features or deprecate an API. Check the changelog for the replacement before the next major version. Patches cover fixes, including stricter rejection of unsafe input.
+
+Only the latest release receives security fixes. [Report vulnerabilities privately](https://github.com/thegruber/linkpeek/security/policy). The targets are seven days for an initial response and fourteen days for triage. See the [security guide](/security/) for DNS limitations and deployment advice.
+
+## Where linkpeek is used [#usage]
+
+- [NodeBB 4.17.0](https://github.com/NodeBB/NodeBB/blob/v4.17.0/install/package.json) installs [nodebb-plugin-link-preview 2.3.1](https://github.com/NodeBB/nodebb-plugin-link-preview/blob/v2.3.1/package.json), which depends on linkpeek.
+- [Wechaty](https://github.com/wechaty/wechaty/blob/65e67c8d129b247c7ca66dd9ae99cf9c7b40be16/packages/wechaty/package.json) and [Astro Koharu](https://github.com/cosZone/astro-koharu/blob/e91d3859f72d18a47a149507f00b77b4c2b7ad72/package.json) declare linkpeek directly in the linked revisions.
+
+[Awesome AI Security](https://github.com/ottosulin/awesome-ai-security/pull/814) lists `linkpeek/links` for checking URLs in model output.
+
+## Verify an npm release [#verify]
+
+On [npm](https://www.npmjs.com/package/linkpeek), open the version's provenance to see the source commit and build workflow. To check the package bytes yourself, rebuild the matching tag in a fresh directory. This example uses Node.js 24 and npm 11.21.1 on Linux.
+
+```bash
+git clone --branch v3.6.7 --depth 1 https://github.com/thegruber/linkpeek.git
+cd linkpeek
+npm ci
+npm run build
+npm pack --dry-run --json | node -p "JSON.parse(require('fs').readFileSync(0))[0].integrity"
+npm view linkpeek@3.6.7 dist.integrity
+```
+
+The two SHA-512 values should match. A match means the rebuilt tarball has the SHA-512 digest advertised by npm. You still need to review what the code does.
+
+For releases with a [Publish verification job](https://github.com/thegruber/linkpeek/actions/workflows/publish.yml), open the run for the tag and check **verify**. This comparison runs after publication. The lookup can time out while npm is still processing the version. A failed check cannot withdraw an available version.
+
+## Inspect dependencies [#dependencies]
+
+Look for `linkpeek.cdx.json` in the [GitHub release assets](https://github.com/thegruber/linkpeek/releases). This CycloneDX software bill of materials lists the runtime dependency tree resolved by the release lockfile. Your application's lockfile may resolve different versions. For older tags without an attachment, run this in the checkout:
+
+```bash
+npm sbom --package-lock-only --omit=dev --sbom-format=cyclonedx
+```
+
+To help review changes or learn how releases are handed over, see the [contributor guide](https://github.com/thegruber/linkpeek/blob/main/CONTRIBUTING.md#maintenance-and-releases).

@@ -12,7 +12,7 @@
 </p>
 
 
-<p align="center"><a href="https://linkpeek.js.org/">Website</a> · <a href="https://linkpeek.js.org/quick-start/">Quick start</a> · <a href="https://linkpeek.js.org/api/">API</a> · <a href="https://linkpeek.js.org/benchmarks/">Benchmarks</a> · <a href="https://github.com/thegruber/linkpeek/tree/main/examples">Examples</a> · <a href="https://github.com/thegruber/linkpeek/blob/main/CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="https://linkpeek.js.org/">Website</a> · <a href="https://linkpeek.js.org/quick-start/">Quick start</a> · <a href="https://linkpeek.js.org/api/">API</a> · <a href="https://linkpeek.js.org/benchmarks/">Benchmarks</a> · <a href="https://linkpeek.js.org/trust/">Trust &amp; maintenance</a> · <a href="https://github.com/thegruber/linkpeek/tree/main/examples">Examples</a> · <a href="https://github.com/thegruber/linkpeek/blob/main/CHANGELOG.md">Changelog</a></p>
 
 Paste a link into Slack and you get a card with a title, a description and an image. linkpeek is a TypeScript library for building those link previews (unfurling, in Slack's words). Give it a URL and it fetches the page, reads the Open Graph, Twitter Card and JSON-LD tags, and hands you one typed object. It works in Node.js, Bun, Deno and Cloudflare Workers.
 
@@ -37,6 +37,12 @@ result.favicon;      // "https://github.githubassets.com/favicons/favicon.svg"
 Needs Node.js 22.12 or newer. On Deno: `deno add jsr:@thegruber/linkpeek` ([JSR](https://jsr.io/@thegruber/linkpeek)) or `import { preview } from "npm:linkpeek"`. CI runs Node 22, 24 and 26, Bun and Deno.
 
 <p align="center"><a href="https://linkpeek.js.org/"><img src="https://raw.githubusercontent.com/thegruber/linkpeek/main/assets/brand/readme-hero.png" alt="Calling preview(url) in TypeScript returns a typed result and a link preview card; measured 4.9 times faster than the next package on a 500 kB page, a 1.5 times smaller install, one runtime dependency, and at most 30 kB kept by default (benchmarks measured 8 December 2026)." width="800"></a></p>
+
+## Used by
+
+[NodeBB 4.17.0](https://github.com/NodeBB/NodeBB/blob/v4.17.0/install/package.json) includes linkpeek through its [link preview plugin](https://github.com/NodeBB/nodebb-plugin-link-preview/blob/v2.3.1/package.json). [Wechaty](https://github.com/wechaty/wechaty/blob/65e67c8d129b247c7ca66dd9ae99cf9c7b40be16/packages/wechaty/package.json) and [Astro Koharu](https://github.com/cosZone/astro-koharu/blob/e91d3859f72d18a47a149507f00b77b4c2b7ad72/package.json) list it directly in their source trees.
+
+[See who maintains linkpeek and how to verify an npm release](https://linkpeek.js.org/trust/).
 
 ## How it compares
 

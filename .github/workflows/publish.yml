@@ -49,3 +49,35 @@ jobs:
       - run: npm audit signatures
       - run: npm run quality
       - run: npm publish --provenance --access public
+
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm install --global npm@11.21.1
+      - run: npm ci
+      - run: npm run build
+      - name: Compare rebuilt tarball with npm
+        shell: bash
+        run: |
+          rebuilt=$(npm pack --dry-run --json | jq -er '.[0].integrity')
+          echo "Rebuilt $GITHUB_REF_NAME as $rebuilt"
+          # npm's publish-time scan can take 15 minutes or more.
+          for attempt in {1..21}; do
+            if published=$(npm view "linkpeek@${GITHUB_REF_NAME#v}" dist.integrity --prefer-online --fetch-retries=0 --fetch-timeout=15000) && [[ -n "$published" ]]; then
+              echo "npm reports $published"
+              [[ "$rebuilt" == "$published" ]] || exit 1
+              exit 0
+            fi
+            sleep 60
+          done
+          echo "::error::Could not read the published integrity from npm"
+          exit 1
