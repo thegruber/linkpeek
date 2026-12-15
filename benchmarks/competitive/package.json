@@ -9,7 +9,7 @@
 	"dependencies": {
 		"link-preview-js": "6.0.1",
 		"linkpeek": "file:../..",
-		"metascraper": "5.59.3",
+		"metascraper": "6.0.6",
 		"metascraper-author": "5.59.3",
 		"metascraper-date": "5.59.3",
 		"metascraper-description": "5.59.3",
