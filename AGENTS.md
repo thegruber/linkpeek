@@ -1,18 +1,8 @@
 # linkpeek
 
-## Quick Reference
-- Install: `npm ci`
-- Build: `npm run build` (tsup -> `dist/`)
-- Test: `npm run test` (vitest, fixture/mock tests only by default)
-- Live tests: `LINKPEEK_LIVE_TESTS=1 npm run test`
-- Lint: `npm run lint` (Biome)
-- Lint fix: `npm run lint:fix`
-- Typecheck: `npm run typecheck`
-- Package checks: `npm run package:check` (publint, Are The Types Wrong, npm dry-run pack)
-- Benchmark: `npm run benchmark`
-- Live benchmark: `npm run benchmark:live`
-- Full local gate: `npm run quality`
-- Docs site: `npm ci --prefix website`, then `npm run docs:dev` or `npm run docs:build`
+## Local checks
+
+Install with `npm ci`. Use `npm run quality` for the full gate. See `package.json` for individual commands. For documentation use `npm ci --prefix website`, then `npm run docs:dev` or `npm run docs:build`. Keep live tests and live benchmarks opt-in. Store private Claude preferences only in ignored `CLAUDE.local.md`.
 
 ## Architecture
 - `src/types.ts`: public TypeScript interfaces
