@@ -59,9 +59,7 @@ export type LinkSignal =
 
 /** Error codes that can explain a `"blocked"` or `"unverifiable"` verdict. */
 export type LinkCheckErrorCode =
-	| LinkpeekErrorCode
-	| "SUSPECTED_EXFILTRATION"
-	| "DISALLOWED_HOST";
+	LinkpeekErrorCode | "SUSPECTED_EXFILTRATION" | "DISALLOWED_HOST";
 
 /**
  * How `checkLinks()` handles query strings on URLs that were not present in
