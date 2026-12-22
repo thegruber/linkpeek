@@ -10,7 +10,7 @@
 	},
 	"dependencies": {
 		"@number-flow/react": "^0.6.2",
-		"fumadocs-core": "^16.20.4",
+		"fumadocs-core": "^17.0.2",
 		"fumadocs-mdx": "15.6.6",
 		"fumadocs-ui": "^16.20.4",
 		"linkpeek": "^3.6.7",
