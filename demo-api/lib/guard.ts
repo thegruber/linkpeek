@@ -24,8 +24,7 @@ export class BlockedAddressError extends Error {
 }
 
 export type TargetResult =
-	| { ok: true; url: string }
-	| { ok: false; code: string; message: string };
+	{ ok: true; url: string } | { ok: false; code: string; message: string };
 
 /** Accepts only an absolute http(s) URL of bounded length, without credentials. */
 export function readTarget(value: string | null): TargetResult {
