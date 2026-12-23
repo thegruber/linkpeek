@@ -66,6 +66,14 @@ export interface PreviewOptions {
 	includeBodyContent?: boolean;
 }
 
+/**
+ * Where `image` was found. `"link"` is `<link rel="image_src">`, `"microdata"`
+ * is `itemprop="image"` in the head, `"body"` is the first usable body `<img>`
+ * and `"response"` means the URL itself answered with an image.
+ */
+export type ImageSource =
+	"og" | "twitter" | "json-ld" | "link" | "microdata" | "body" | "response";
+
 /** Metadata extracted from a fetched URL or parsed HTML document. */
 export interface PreviewResult {
 	/** Final fetched URL after redirects. `parseHTML()` returns the canonical URL. */
@@ -78,11 +86,17 @@ export interface PreviewResult {
 	description: string | null;
 	/** Preview image URL, resolved and filtered to http(s) */
 	image: string | null;
+	/** Where `image` was found; null when there is no image */
+	imageSource: ImageSource | null;
 	/** og:image:alt or twitter:image:alt */
 	imageAlt: string | null;
-	/** og:image:width, or the body <img> width attribute when that image is used; numeric only */
+	/**
+	 * og:image:width, or the body <img> width attribute when `imageSource` is
+	 * `"body"`; numeric only. The body attribute is the display size the page
+	 * asks for, not the size of the image file.
+	 */
 	imageWidth: number | null;
-	/** og:image:height, or the body <img> height attribute when that image is used; numeric only */
+	/** Like `imageWidth`, for og:image:height and the body <img> height attribute */
 	imageHeight: number | null;
 	/** og:site_name → JSON-LD publisher → JSON-LD WebSite name → hostname */
 	siteName: string;

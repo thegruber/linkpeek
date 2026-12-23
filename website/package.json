@@ -10,13 +10,13 @@
 	},
 	"dependencies": {
 		"@number-flow/react": "^0.6.2",
-		"fumadocs-core": "^16.20.4",
-		"fumadocs-mdx": "15.6.6",
-		"fumadocs-ui": "^16.20.4",
+		"fumadocs-core": "^17.0.2",
+		"fumadocs-mdx": "16.1.6",
+		"fumadocs-ui": "^17.0.2",
 		"linkpeek": "^3.6.7",
-		"lucide-react": "1.91.0",
-		"motion": "^15.0.2",
-		"next": "16.5.1",
+		"lucide-react": "1.94.0",
+		"motion": "^15.0.3",
+		"next": "16.5.3",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
 		"torph": "^0.2.0",
@@ -26,12 +26,12 @@
 		"@tailwindcss/postcss": "^4.3.5",
 		"@types/mdx": "^2.0.14",
 		"@types/node": "^26.6.12",
-		"@types/react": "^19.3.3",
+		"@types/react": "^19.3.4",
 		"@types/react-dom": "^19.3.0",
 		"htmlparser2": "^12.0.0",
 		"postcss": "^8.5.35",
 		"tailwindcss": "^4.3.5",
-		"typescript": "^7.0.2"
+		"typescript": "^7.1.2"
 	},
 	"allowScripts": {
 		"esbuild@0.28.2": true

@@ -245,6 +245,7 @@ describe("preview()", () => {
 
 		expect(result.image).toBe("https://example.com/image.png");
 		expect(result.mediaType).toBe("image");
+		expect(result.imageSource).toBe("response");
 	});
 
 	it("reports the content type of a direct video URL", async () => {
@@ -264,6 +265,7 @@ describe("preview()", () => {
 		expect(result.video).toBe("https://example.com/clip.mp4");
 		expect(result.videoType).toBe("video/mp4");
 		expect(result.mediaType).toBe("video");
+		expect(result.imageSource).toBeNull();
 	});
 
 	it("follows meta-refresh interstitials even when they have a title", async () => {

@@ -14,6 +14,12 @@ npm install
 npm run bench
 ```
 
+## Security audit
+
+`npm run audit` at the repository root skips this unpublished package, because its findings sit in the
+compared packages' own dependencies and often have no fix. Check it with `npm run audit:benchmark`
+when bumping a compared package.
+
 ## Results and claim policy
 
 The dated results matrix, exact package versions, interpretation, security sources, and reproduction caveats live in [docs/comparison.md](../../docs/comparison.md). It is the single source of truth so a benchmark refresh cannot leave several public tables inconsistent.

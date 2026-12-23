@@ -212,6 +212,7 @@ Fetches the URL and returns `Promise<PreviewResult>`.
 | `title` | `string \| null` | `og:title` -> `twitter:title` -> Dublin Core -> `<title>` -> JSON-LD headline/name of the page's main entity |
 | `description` | `string \| null` | `og:description` -> `twitter:description` -> `meta[name=description]` -> JSON-LD -> Dublin Core |
 | `image` | `string \| null` | Preview image URL |
+| `imageSource` | `ImageSource \| null` | Where `image` was found: `"og"`, `"twitter"`, `"json-ld"`, `"link"` (`rel=image_src`), `"microdata"`, `"body"` (first body `<img>`) or `"response"` (the URL is an image) |
 | `imageAlt` | `string \| null` | Image alt text |
 | `imageWidth` | `number \| null` | `og:image:width`, or the body `<img>` `width` when that image is used |
 | `imageHeight` | `number \| null` | `og:image:height`, or the body `<img>` `height` when that image is used |

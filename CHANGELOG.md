@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## 3.7.0 - 2026-12-23
+
+### Added
+- `imageSource` on the preview result (and the exported `ImageSource` type) says where `image` was found: `"og"`, `"twitter"`, `"json-ld"`, `"link"`, `"microdata"`, `"body"` or `"response"`. The `width` and `height` of a body `<img>` are the display size the page asks for, so callers that need the real size of the file can now tell when to probe it. Requested in a review in pkcprotocol/pkc-js.
+
+### Fixed
+- `imageWidth` and `imageHeight` no longer take the body `<img>` attributes when the same URL was already found in the head, for example through `<link rel="image_src">`.
+
 ## 3.6.7 - 2026-12-11
 
 ### Fixed

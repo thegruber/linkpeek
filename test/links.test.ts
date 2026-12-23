@@ -864,6 +864,7 @@ describe("sanitizeForAgent()", () => {
 				title: hostile,
 				description: "Desc\u202A\u0000 text",
 				image: "https://example.com/img.png",
+				imageSource: null,
 				imageAlt: null,
 				imageWidth: null,
 				imageHeight: null,

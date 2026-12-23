@@ -465,6 +465,42 @@ describe("implicit body detection", () => {
 		expect(og.imageHeight).toBeNull();
 	});
 
+	it.each([
+		["og", '<meta property="og:image" content="/i.jpg">'],
+		["og", '<meta property="og:image:secure_url" content="/i.jpg">'],
+		["twitter", '<meta name="twitter:image" content="/i.jpg">'],
+		[
+			"json-ld",
+			'<script type="application/ld+json">{"@type":"Article","headline":"T","image":"/i.jpg"}</script>',
+		],
+		["link", '<link rel="image_src" href="/i.jpg">'],
+		["microdata", '<meta itemprop="image" content="/i.jpg">'],
+		["body", ""],
+	])("reports imageSource %s", (source, head) => {
+		const result = parseHTML(
+			`<head>${head}</head><body><img src="/i.jpg" width="1" height="600"><img src="/i.jpg" width="640" height="480"></body>`,
+			BASE,
+			{ includeBodyContent: true },
+		);
+		expect(result.image).toBe("https://example.com/i.jpg");
+		expect(result.imageSource).toBe(source);
+	});
+
+	it("gives body dimensions only to an image that came from the body", () => {
+		const html =
+			'<head><link rel="image_src" href="/i.jpg"></head><body><img src="/i.jpg" width="640" height="480"></body>';
+		const result = parseHTML(html, BASE, { includeBodyContent: true });
+		expect(result.imageSource).toBe("link");
+		expect(result.imageWidth).toBeNull();
+		expect(result.imageHeight).toBeNull();
+	});
+
+	it("reports no imageSource without an image", () => {
+		const html =
+			'<head><meta property="og:image" content="javascript:alert(1)"></head>';
+		expect(parseHTML(html, BASE).imageSource).toBeNull();
+	});
+
 	it("ignores meta tags after the first flow-content element", () => {
 		const html = `<html><p>content</p><meta property="og:title" content="Late Title">`;
 		const result = parseHTML(html, BASE);

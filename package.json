@@ -62,7 +62,8 @@
 		"test:watch": "vitest",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
-		"audit": "npm audit --omit=dev && npm audit --audit-level=high && npm audit --prefix benchmarks/competitive --package-lock-only",
+		"audit": "npm audit --omit=dev && npm audit --audit-level=high",
+		"audit:benchmark": "npm audit --prefix benchmarks/competitive --package-lock-only",
 		"package:check": "npm run build --silent && node test/package-smoke.mjs && publint && attw --pack . --profile node16 && npm pack --dry-run",
 		"publish:check": "npm run lint && npm run typecheck && npm run test && npm run audit && npm run build --silent",
 		"quality": "npm run lint && npm run typecheck && npm run test:coverage && npm run audit && npm run package:check",
@@ -135,7 +136,7 @@
 		"@types/node": "^22.20.5",
 		"@vitest/coverage-v8": "^5.1.0",
 		"publint": "^0.3.25",
-		"release-it": "^21.1.2",
+		"release-it": "^21.3.0",
 		"tsup": "^9.0.0",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.0"
