@@ -318,6 +318,26 @@ describe("checkLinks() provenance & anti-exfiltration", () => {
 });
 
 describe("checkLinks() soft-404 & observational verdicts", () => {
+	it("matches not-found titles with a long run of whitespace in linear time", async () => {
+		// U+3000 survives title cleaning, so a page can send a long run of it.
+		const gap = "\u3000".repeat(66_000);
+		const check = async (title: string) => {
+			const { links } = await checkLinks(["https://example.com/a"], {
+				maxBytes: 200_000,
+				fetchImpl: async () =>
+					new Response(`<head><title>${title}</title></head>`, {
+						headers: { "content-type": "text/html; charset=utf-8" },
+					}),
+			});
+			return links[0].status;
+		};
+		const start = performance.now();
+		expect(await check(`Oops 404${gap}y`)).toBe("reachable");
+		expect(await check(`Oops 404${gap}not found`)).toBe("soft-404");
+		expect(await check("Oops 404")).toBe("soft-404");
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
 	it("detects soft-404 via title without false-positiving on articles about 404 pages", async () => {
 		const fetchMock = vi.fn(async (input: string | URL | Request) => {
 			const url = String(input);

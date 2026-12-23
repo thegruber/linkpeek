@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Security
+- Two regular expressions took quadratic time on a long run of whitespace, so a hostile page could block the event loop, past the `timeout`. Both now run in linear time and match the same input as before.
+  - The meta refresh parser, used with `followMetaRefresh: true`, `presets.quality` and `npx linkpeek --quality`. A 200 kB page could block for tens of seconds.
+  - The not-found title check in `checkLinks()` and `checkLinksStream()`. With the default `maxBytes` the delay was about 0.1 seconds per page, and several seconds with 200 kB.
+
 ## 3.8.0 - 2026-12-23
 
 ### Changed
