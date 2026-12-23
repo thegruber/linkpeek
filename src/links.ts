@@ -300,6 +300,7 @@ export function extractLinks(text: string): ExtractedLink[] {
 	let atLineStart = true;
 	let fenceChar = "";
 	let fenceLen = 0;
+	let index: TextIndex | null = null;
 
 	while (i < len) {
 		// Handle fenced code blocks at line starts (up to 3 leading spaces).
@@ -368,20 +369,15 @@ export function extractLinks(text: string): ExtractedLink[] {
 
 		// Skip inline code spans (`...`).
 		if (ch === "`") {
-			let run = 0;
-			while (i + run < len && text[i + run] === "`") run++;
-			const close = findClosingBackticks(text, i + run, run);
-			if (close !== -1) {
-				i = close + run;
-				continue;
-			}
-			i += run;
+			index ??= buildTextIndex(text);
+			i = index.codeEnd[i];
 			continue;
 		}
 
 		// Markdown inline link: [label](url)
 		if (ch === "[") {
-			const md = matchMarkdownLink(text, i);
+			index ??= buildTextIndex(text);
+			const md = matchMarkdownLink(text, i, index);
 			if (md) {
 				if (md.url) results.push(md.link);
 				i = md.nextIndex;
@@ -1256,18 +1252,92 @@ function nextLineStart(text: string, from: number): number {
 	return nl === -1 ? text.length : nl + 1;
 }
 
-function findClosingBackticks(text: string, from: number, run: number): number {
+/**
+ * Answers, for every offset, the questions the link scanner asks repeatedly.
+ * Without it, each unclosed `[`, `(` or backtick would scan the rest of the
+ * text again, which takes quadratic time.
+ */
+interface TextIndex {
+	/** For a backtick: the offset after its code span, or after its run when unclosed. */
+	codeEnd: Int32Array;
+	/** The first unmatched `]` in the same paragraph, skipping escapes and code; -1 if none. */
+	labelEnd: Int32Array;
+	/** The first whitespace or unmatched `)`, or the end of the text. */
+	destinationEnd: Int32Array;
+	/** Parsed `(destination "title")` parts by the offset of the `]` before them. */
+	targets: Map<number, LinkTarget | null>;
+	/** Offsets of the closing `)` by the offset where the destination ended; -1 if none. */
+	closings: Map<number, number>;
+}
+
+interface LinkTarget {
+	rawUrl: string;
+	end: number;
+}
+
+/** Fill the index from right to left, so every entry builds on later ones. */
+function buildTextIndex(text: string): TextIndex {
 	const len = text.length;
-	let i = from;
-	while (i < len) {
-		if (text[i] === "`") {
-			let count = 0;
-			while (i + count < len && text[i + count] === "`") count++;
-			if (count === run) return i;
-			i += count;
-			continue;
+	const codeEnd = new Int32Array(len);
+	const labelEnd = new Int32Array(len + 1);
+	const destinationEnd = new Int32Array(len + 1);
+	labelEnd[len] = -1;
+	destinationEnd[len] = len;
+	// Start of the nearest complete backtick run to the right, by run length.
+	const nextRun = new Map<number, number>();
+	let runEnd = len;
+
+	for (let i = len - 1; i >= 0; i--) {
+		const ch = text[i];
+
+		if (ch === "`") {
+			if (text[i + 1] !== "`") runEnd = i + 1;
+			const run = runEnd - i;
+			const close = nextRun.get(run);
+			codeEnd[i] = close === undefined ? runEnd : close + run;
+			if (text[i - 1] !== "`") nextRun.set(run, i);
 		}
-		i++;
+
+		if (ch === "]") {
+			labelEnd[i] = i;
+		} else if (ch === "\n" && text[i + 1] === "\n") {
+			labelEnd[i] = -1;
+		} else if (ch === "[") {
+			const nested = labelEnd[i + 1];
+			labelEnd[i] = nested === -1 ? -1 : labelEnd[nested + 1];
+		} else if (ch === "`") {
+			labelEnd[i] = labelEnd[codeEnd[i]];
+		} else {
+			labelEnd[i] = labelEnd[ch === "\\" && i + 1 < len ? i + 2 : i + 1];
+		}
+
+		if (ch === ")" || isWhitespace(ch)) {
+			destinationEnd[i] = i;
+		} else {
+			const next = destinationEnd[i + 1];
+			destinationEnd[i] =
+				ch === "(" && text[next] === ")" ? destinationEnd[next + 1] : next;
+		}
+	}
+
+	return {
+		codeEnd,
+		labelEnd,
+		destinationEnd,
+		targets: new Map(),
+		closings: new Map(),
+	};
+}
+
+/**
+ * Find the `>` that closes an angle-bracket destination. As in CommonMark, the
+ * destination cannot contain a line break or another `<`.
+ */
+function findClosingAngle(text: string, from: number): number {
+	for (let i = from; i < text.length; i++) {
+		const ch = text[i];
+		if (ch === ">") return i;
+		if (ch === "<" || ch === "\n") return -1;
 	}
 	return -1;
 }
@@ -1276,10 +1346,16 @@ function matchReferenceDefinition(
 	text: string,
 	start: number,
 ): ExtractedLink | null {
-	const closeBracket = text.indexOf("]", start + 1);
-	if (closeBracket === -1 || text[closeBracket + 1] !== ":") return null;
+	let closeBracket = start + 1;
+	while (
+		closeBracket < text.length &&
+		text[closeBracket] !== "]" &&
+		text[closeBracket] !== "\n"
+	)
+		closeBracket++;
+	if (text[closeBracket] !== "]" || text[closeBracket + 1] !== ":") return null;
 	const label = text.slice(start + 1, closeBracket);
-	if (!label || label.includes("\n")) return null;
+	if (!label) return null;
 
 	let i = closeBracket + 2;
 	while (i < text.length && (text[i] === " " || text[i] === "\t")) i++;
@@ -1288,7 +1364,7 @@ function matchReferenceDefinition(
 	let rawUrl = "";
 	let end = i;
 	if (text[i] === "<") {
-		const closeAngle = text.indexOf(">", i + 1);
+		const closeAngle = findClosingAngle(text, i + 1);
 		if (closeAngle === -1) return null;
 		rawUrl = text.slice(i + 1, closeAngle).trim();
 		end = closeAngle + 1;
@@ -1314,100 +1390,88 @@ function matchReferenceDefinition(
 function matchMarkdownLink(
 	text: string,
 	start: number,
+	index: TextIndex,
 ): { url: string | null; link: ExtractedLink; nextIndex: number } | null {
-	const len = text.length;
-	// Find matching ']' allowing nested brackets and skipping inline code.
-	let depth = 0;
-	let i = start;
-	while (i < len) {
-		const ch = text[i];
-		if (ch === "\\" && i + 1 < len) {
-			i += 2;
-			continue;
-		}
-		if (ch === "`") {
-			let run = 0;
-			while (i + run < len && text[i + run] === "`") run++;
-			const close = findClosingBackticks(text, i + run, run);
-			if (close !== -1) {
-				i = close + run;
-				continue;
-			}
-			i += run;
-			continue;
-		}
-		if (ch === "[") depth++;
-		else if (ch === "]") {
-			depth--;
-			if (depth === 0) break;
-		} else if (ch === "\n" && text[i + 1] === "\n") {
-			return null;
-		}
-		i++;
+	const labelEnd = index.labelEnd[start + 1];
+	if (labelEnd === -1 || text[labelEnd + 1] !== "(") return null;
+
+	let target = index.targets.get(labelEnd);
+	if (target === undefined) {
+		target = matchLinkTarget(text, labelEnd + 2, index);
+		index.targets.set(labelEnd, target);
 	}
-	if (i >= len || text[i] !== "]" || text[i + 1] !== "(") return null;
+	if (!target) return null;
 
-	const label = text.slice(start + 1, i);
-	let j = i + 2;
-	while (j < len && (text[j] === " " || text[j] === "\t")) j++;
-	if (j >= len) return null;
+	const valid = validHttpUrl(target.rawUrl);
+	return {
+		url: valid,
+		link: {
+			url: valid ?? "",
+			label: text.slice(start + 1, labelEnd),
+			kind: "markdown",
+			start,
+			end: target.end,
+		},
+		nextIndex: target.end,
+	};
+}
 
-	let rawUrl = "";
-	if (text[j] === "<") {
-		const closeAngle = text.indexOf(">", j + 1);
+/** Match `destination "title")` from the offset after the opening parenthesis. */
+function matchLinkTarget(
+	text: string,
+	from: number,
+	index: TextIndex,
+): LinkTarget | null {
+	const start = skipBlanks(text, from);
+	if (start >= text.length) return null;
+
+	let rawUrl: string;
+	let end: number;
+	if (text[start] === "<") {
+		const closeAngle = findClosingAngle(text, start + 1);
 		if (closeAngle === -1) return null;
-		rawUrl = text.slice(j + 1, closeAngle).trim();
-		j = closeAngle + 1;
+		rawUrl = text.slice(start + 1, closeAngle).trim();
+		end = closeAngle + 1;
 	} else {
-		const urlStart = j;
-		let parenDepth = 0;
-		while (j < len) {
-			const ch = text[j];
-			if (isWhitespace(ch)) break;
-			if (ch === "(") parenDepth++;
-			else if (ch === ")") {
-				if (parenDepth === 0) break;
-				parenDepth--;
-			}
-			j++;
-		}
-		rawUrl = text.slice(urlStart, j);
+		end = index.destinationEnd[start];
+		rawUrl = text.slice(start, end);
 	}
 
-	// Skip optional whitespace and title before closing ')'.
-	while (j < len && (text[j] === " " || text[j] === "\t")) j++;
-	if (j < len && (text[j] === '"' || text[j] === "'")) {
+	let closing = index.closings.get(end);
+	if (closing === undefined) {
+		closing = findLinkClosing(text, end);
+		index.closings.set(end, closing);
+	}
+	return closing === -1 ? null : { rawUrl, end: closing + 1 };
+}
+
+/** Skip an optional title and return the offset of the closing `)`, or -1. */
+function findLinkClosing(text: string, from: number): number {
+	const len = text.length;
+	let j = skipBlanks(text, from);
+	if (text[j] === '"' || text[j] === "'") {
 		const quote = text[j++];
 		while (j < len && text[j] !== quote) {
 			if (text[j] === "\\" && j + 1 < len) j++;
 			j++;
 		}
-		if (j >= len) return null;
-		j++;
-		while (j < len && (text[j] === " " || text[j] === "\t")) j++;
+		if (j >= len) return -1;
+		j = skipBlanks(text, j + 1);
 	}
-	if (j >= len || text[j] !== ")") return null;
+	return text[j] === ")" ? j : -1;
+}
 
-	const end = j + 1;
-	const valid = validHttpUrl(rawUrl);
-	return {
-		url: valid,
-		link: {
-			url: valid ?? "",
-			label,
-			kind: "markdown",
-			start,
-			end,
-		},
-		nextIndex: end,
-	};
+function skipBlanks(text: string, from: number): number {
+	let i = from;
+	while (text[i] === " " || text[i] === "\t") i++;
+	return i;
 }
 
 function matchAutolink(text: string, start: number): ExtractedLink | null {
-	const close = text.indexOf(">", start + 1);
+	const close = findClosingAngle(text, start + 1);
 	if (close === -1) return null;
 	const inner = text.slice(start + 1, close);
-	if (inner.includes("\n") || /\s/.test(inner)) return null;
+	if (/\s/.test(inner)) return null;
 	const valid = validHttpUrl(inner);
 	if (!valid) return null;
 	return {
@@ -1419,50 +1483,29 @@ function matchAutolink(text: string, start: number): ExtractedLink | null {
 	};
 }
 
-function matchBareUrl(text: string, start: number): ExtractedLink | null {
-	const len = text.length;
-	let j = start;
-	while (
-		j < len &&
-		!isWhitespace(text[j]) &&
-		text[j] !== "<" &&
-		text[j] !== ">"
-	)
-		j++;
+/** Characters trimmed from the end of a bare URL. `)` only when unbalanced. */
+const TRAILING_PUNCTUATION = new Set(".,;:!?'\"]})");
 
-	let raw = text.slice(start, j);
-	// Trim trailing punctuation while keeping balanced parentheses inside URLs.
-	while (raw.length > 0) {
-		const last = raw[raw.length - 1];
-		if (
-			last === "." ||
-			last === "," ||
-			last === ";" ||
-			last === ":" ||
-			last === "!" ||
-			last === "?" ||
-			last === "'" ||
-			last === '"' ||
-			last === "]" ||
-			last === "}"
-		) {
-			raw = raw.slice(0, -1);
-			continue;
-		}
-		if (last === ")") {
-			let opens = 0;
-			let closes = 0;
-			for (let k = 0; k < raw.length; k++) {
-				if (raw[k] === "(") opens++;
-				else if (raw[k] === ")") closes++;
-			}
-			if (closes > opens) {
-				raw = raw.slice(0, -1);
-				continue;
-			}
-		}
-		break;
+function matchBareUrl(text: string, start: number): ExtractedLink | null {
+	if (hasInvalidAuthority(text, start)) return null;
+
+	let end = start;
+	let unmatchedCloses = 0;
+	while (end < text.length && !endsBareUrl(text[end])) {
+		if (text[end] === "(") unmatchedCloses--;
+		else if (text[end] === ")") unmatchedCloses++;
+		end++;
 	}
+
+	// Trim trailing punctuation while keeping balanced parentheses inside URLs.
+	while (end > start && TRAILING_PUNCTUATION.has(text[end - 1])) {
+		if (text[end - 1] === ")") {
+			if (unmatchedCloses <= 0) break;
+			unmatchedCloses--;
+		}
+		end--;
+	}
+	const raw = text.slice(start, end);
 
 	const valid = validHttpUrl(raw);
 	if (!valid) return null;
@@ -1474,6 +1517,32 @@ function matchBareUrl(text: string, start: number): ExtractedLink | null {
 		start,
 		end: start + raw.length,
 	};
+}
+
+/**
+ * Reject a bare URL by its host and port alone, without reading the rest. In
+ * `http://:http://:…` every start would otherwise scan to the end of the run.
+ */
+function hasInvalidAuthority(text: string, start: number): boolean {
+	let end = text.indexOf("//", start);
+	while (text[end] === "/" || text[end] === "\\") end++;
+	while (
+		end < text.length &&
+		!endsBareUrl(text[end]) &&
+		!"/\\?#".includes(text[end])
+	)
+		end++;
+
+	// If only punctuation follows, trimming may still shorten the host.
+	let next = end;
+	while (next < text.length && TRAILING_PUNCTUATION.has(text[next])) next++;
+	if (next >= text.length || endsBareUrl(text[next])) return false;
+
+	return validHttpUrl(`${text.slice(start, end)}/`) === null;
+}
+
+function endsBareUrl(ch: string): boolean {
+	return isWhitespace(ch) || ch === "<" || ch === ">";
 }
 
 function isSettledInStream(accumulated: string, link: ExtractedLink): boolean {

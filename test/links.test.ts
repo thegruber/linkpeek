@@ -97,6 +97,55 @@ describe("extractLinks()", () => {
 			["bare", "https://example.com/x"],
 		]);
 	});
+
+	it.each([
+		["unclosed brackets", "[".repeat(100_000)],
+		["unclosed destinations", "[a](x".repeat(20_000)],
+		["escaped brackets", "\\[".repeat(50_000)],
+		["brackets on their own lines", "[\n".repeat(50_000)],
+		[
+			"unclosed backtick runs",
+			Array.from({ length: 400 }, (_, i) => `[${"`".repeat(i + 1)}`).join(" "),
+		],
+		["bare URLs without a host", "http://:".repeat(12_500)],
+		["bare URL with closing parentheses", `http://:/${")".repeat(100_000)}`],
+		["unclosed angle brackets", `${"[a]: <http://[\n".repeat(7_000)}>`],
+	])("reads %s in linear time", (_name, text) => {
+		const start = performance.now();
+		expect(extractLinks(text)).toEqual([]);
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
+	it("finds links next to unclosed brackets, escapes, and code spans", () => {
+		const text = [
+			"[[a [b](https://example.com/nested) [c",
+			"\\[d](https://example.com/escaped)",
+			"[`]` e](https://example.com/code)",
+			"[f [g] h](https://example.com/balanced)",
+			"[i](https://example.com/open( https://example.com/last",
+		].join("\n\n");
+		expect(extractLinks(text).map((l) => [l.kind, l.url, l.label])).toEqual([
+			["markdown", "https://example.com/nested", "b"],
+			["markdown", "https://example.com/escaped", "d"],
+			["markdown", "https://example.com/code", "`]` e"],
+			["markdown", "https://example.com/balanced", "f [g] h"],
+			["bare", "https://example.com/open(", null],
+			["bare", "https://example.com/last", null],
+		]);
+	});
+
+	it("ends an angle-bracket destination at a line break or another <", () => {
+		const text = [
+			"<https://example.com/a<b>",
+			"[c](<https://example.com/c\nd>)",
+			"[e]: <https://example.com/e\nf>",
+		].join("\n\n");
+		expect(extractLinks(text).map((l) => [l.kind, l.url])).toEqual([
+			["bare", "https://example.com/a"],
+			["bare", "https://example.com/c"],
+			["bare", "https://example.com/e"],
+		]);
+	});
 });
 
 describe("checkLinks() provenance & anti-exfiltration", () => {
