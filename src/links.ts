@@ -277,7 +277,7 @@ const CREDENTIAL_PREFIXES = [
 // Anchored 404/not-found title patterns that avoid matching editorial articles
 // *about* 404 pages (e.g. "How to design a great 404 page").
 const SOFT_404_TITLE_PATTERN =
-	/^(?:error\s+)?404\b|\b404\s*(?:error|not\s+found|[-–—|:]|\s*$)|\b(?:page|file|document|article|post|resource|content|item)\s+(?:not\s+found|could\s+not\s+be\s+found|cannot\s+be\s+found|doesn['’]t\s+exist|does\s+not\s+exist)\b|^not\s+found(?:\s*[-–—|:]|\s*$)|\bseite\s+nicht\s+gefunden\b|\bpage\s+introuvable\b|\bp[aá]gina\s+no\s+encontrada\b/i;
+	/^(?:error\s+)?404\b|\b404\s*(?:error|not\s+found|[-–—|:]|$)|\b(?:page|file|document|article|post|resource|content|item)\s+(?:not\s+found|could\s+not\s+be\s+found|cannot\s+be\s+found|doesn['’]t\s+exist|does\s+not\s+exist)\b|^not\s+found(?:\s*[-–—|:]|\s*$)|\bseite\s+nicht\s+gefunden\b|\bpage\s+introuvable\b|\bp[aá]gina\s+no\s+encontrada\b/i;
 
 const ERROR_REDIRECT_PATH_PATTERN =
 	/^\/(?:404(?:\.html?)?|not[-_]?found|page[-_]?not[-_]?found|error(?:\/404)?)\/?$/i;

@@ -888,8 +888,9 @@ export function extractMetaRefreshUrl(
 }
 
 // "<delay>[;|,| ]<url>", with an optional "url=" prefix and optional quotes.
+// Two \s* in a row would take quadratic time on a long run of whitespace.
 const META_REFRESH_PATTERN =
-	/^\s*(\d+(?:\.\d*)?)\s*(?:[;,]|\s)\s*(?:url\s*=\s*)?(?:"([^"]*)"|'([^']*)'|(\S+))/i;
+	/^\s*(\d+(?:\.\d*)?)(?:\s*[;,]\s*|\s+)(?:url\s*=\s*)?(?:"([^"]*)"|'([^']*)'|(\S+))/i;
 
 function parseMetaRefreshContent(
 	content: string | undefined,
