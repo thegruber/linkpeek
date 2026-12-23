@@ -50,6 +50,45 @@ const MAX_CONTENT_ENCODINGS = 3;
 // this size, so a server sending 1-byte chunks can't cost one stream chunk
 // (and one read) per byte.
 const MERGE_CHUNK_BYTES = 64 * 1024;
+// How long an unused connection stays open, and how many per host. Short, so a
+// host that moves to another address is resolved again soon.
+const IDLE_CONNECTION_MS = 4_000;
+const MAX_IDLE_CONNECTIONS_PER_HOST = 8;
+// A redirect body up to this size is read and dropped, so the connection can be
+// used for the next hop. Anything longer closes the connection.
+const MAX_DISCARDED_BYTES = 16 * 1024;
+
+interface ConnectionPool {
+	http: http.Agent;
+	https: https.Agent;
+}
+
+/**
+ * A pooled connection was checked against its owner's `lookup` and
+ * `allowPrivateIPs` when it was opened, so a pool must never be shared between
+ * fetches that differ in either.
+ */
+function createPool(): ConnectionPool {
+	const options = {
+		keepAlive: true,
+		timeout: IDLE_CONNECTION_MS,
+		maxFreeSockets: MAX_IDLE_CONNECTIONS_PER_HOST,
+	};
+	return { http: new http.Agent(options), https: new https.Agent(options) };
+}
+
+let publicPool: ConnectionPool | null = null;
+let privatePool: ConnectionPool | null = null;
+
+/** The pool shared by every fetch that uses the default resolver. */
+function defaultPool(allowPrivateIPs: boolean): ConnectionPool {
+	if (allowPrivateIPs) {
+		privatePool ??= createPool();
+		return privatePool;
+	}
+	publicPool ??= createPool();
+	return publicPool;
+}
 
 let defaultPublicFetch: typeof globalThis.fetch | null = null;
 let defaultPrivateFetch: typeof globalThis.fetch | null = null;
@@ -59,7 +98,7 @@ let defaultPrivateFetch: typeof globalThis.fetch | null = null;
  * protection enabled by default.
  *
  * Drop-in Node.js counterpart to `preview()` from `"linkpeek"`: unless you
- * supply your own `options.fetch`, every hop resolves DNS once, blocks private
+ * supply your own `options.fetch`, every new connection resolves DNS once, blocks private
  * or internal answers before opening a socket, and connects directly to the
  * validated IP (closing the DNS-rebinding window with no extra dependencies).
  *
@@ -133,6 +172,10 @@ export function checkLinksStream(
  * only built-in Node.js modules (`node:http`, `node:https`, `node:dns/promises`,
  * `node:zlib`) with no extra dependencies.
  *
+ * A connection whose response was read to the end is kept for up to 4 seconds
+ * and reused for the same host, without a new DNS lookup: it still goes to the
+ * address that was checked when it was opened.
+ *
  * @example
  * ```ts
  * import { preview } from "linkpeek";
@@ -146,6 +189,7 @@ export function createPinnedFetch(
 ): typeof globalThis.fetch {
 	const allowPrivateIPs = options.allowPrivateIPs === true;
 	const resolve = options.lookup ?? defaultLookup;
+	const pool = options.lookup ? createPool() : defaultPool(allowPrivateIPs);
 
 	return async function pinnedFetch(
 		input: RequestInfo | URL,
@@ -182,6 +226,7 @@ export function createPinnedFetch(
 
 		return await new Promise<Response>((resolveResponse, rejectResponse) => {
 			let settled = false;
+			let answered = false;
 			let req: http.ClientRequest | null = null;
 
 			const cleanupAbort = () => {
@@ -279,81 +324,97 @@ export function createPinnedFetch(
 				);
 			};
 
-			req = transport.request(
-				url,
-				{
-					method,
-					headers,
-					agent: false,
-					lookup: customLookup,
-				},
-				(res) => {
-					if (settled) {
-						res.destroy();
+			const onResponse = (res: http.IncomingMessage) => {
+				answered = true;
+				if (settled) {
+					res.destroy();
+					return;
+				}
+
+				let decoders: Readable[] = [];
+				let webBody: ReadableStream<Uint8Array> | null = null;
+				try {
+					const status = res.statusCode ?? 200;
+					const statusText = res.statusMessage ?? "";
+					const responseHeaders = toWebHeaders(res.headers);
+
+					if (
+						NULL_BODY_STATUSES.has(status) ||
+						REDIRECT_STATUSES.has(status) ||
+						method === "HEAD"
+					) {
+						const response = new Response(null, {
+							status,
+							statusText,
+							headers: responseHeaders,
+						});
+						discardBody(res, () => {
+							if (settled) return;
+							defineResponseUrl(response, url.href);
+							settled = true;
+							cleanupAbort();
+							resolveResponse(response);
+						});
 						return;
-					}
-
-					let decoders: Readable[] = [];
-					let webBody: ReadableStream<Uint8Array> | null = null;
-					try {
-						const status = res.statusCode ?? 200;
-						const statusText = res.statusMessage ?? "";
-						const responseHeaders = toWebHeaders(res.headers);
-
-						let response: Response;
-						if (
-							NULL_BODY_STATUSES.has(status) ||
-							REDIRECT_STATUSES.has(status) ||
-							method === "HEAD"
-						) {
-							response = new Response(null, {
-								status,
-								statusText,
-								headers: responseHeaders,
-							});
-							res.resume();
-							res.destroy();
-						} else {
-							const decoded = createDecodedStream(res, responseHeaders);
-							decoders = decoded.decoders;
-							webBody = readableToWebStream(
-								decoded.stream,
-								decoders,
-								res,
-								req,
-								signal,
-							);
-							response = new Response(webBody, {
-								status,
-								statusText,
-								headers: responseHeaders,
-							});
-						}
-
+					} else {
+						const decoded = createDecodedStream(res, responseHeaders);
+						decoders = decoded.decoders;
+						webBody = readableToWebStream(
+							decoded.stream,
+							decoders,
+							res,
+							req,
+							signal,
+						);
+						const response = new Response(webBody, {
+							status,
+							statusText,
+							headers: responseHeaders,
+						});
 						defineResponseUrl(response, url.href);
 						settled = true;
 						cleanupAbort();
 						resolveResponse(response);
-					} catch (err) {
-						webBody?.cancel().catch(() => {});
-						for (const decoder of decoders) decoder.destroy();
-						res.destroy();
-						fail(
-							new LinkpeekError(
-								"FETCH_FAILED",
-								`Invalid HTTP response: ${err instanceof Error ? err.message : String(err)}`,
-								{ cause: err },
-							),
-						);
 					}
-				},
-			);
+				} catch (err) {
+					webBody?.cancel().catch(() => {});
+					for (const decoder of decoders) decoder.destroy();
+					res.destroy();
+					fail(
+						new LinkpeekError(
+							"FETCH_FAILED",
+							`Invalid HTTP response: ${err instanceof Error ? err.message : String(err)}`,
+							{ cause: err },
+						),
+					);
+				}
+			};
 
-			req.on("error", (err) => {
-				fail(err);
-			});
-
-			req.end();
+			const send = (agent: http.Agent | false) => {
+				const current = transport.request(
+					url,
+					{ method, headers, agent, lookup: customLookup },
+					onResponse,
+				);
+				req = current;
+				current.on("error", (err: NodeJS.ErrnoException) => {
+					// The server may close an idle connection just as it is reused.
+					// Nothing was answered, so repeat a safe request once on a new one.
+					if (
+						!settled &&
+						current.reusedSocket &&
+						!answered &&
+						(err.code === "ECONNRESET" || err.code === "EPIPE") &&
+						(method === "GET" || method === "HEAD")
+					) {
+						send(false);
+						return;
+					}
+					fail(err);
+				});
+				current.end();
+			};
+			send(isHttps ? pool.https : pool.http);
 		});
 	};
 }
@@ -389,6 +450,29 @@ function toWebHeaders(raw: http.IncomingHttpHeaders): Headers {
 		}
 	}
 	return headers;
+}
+
+/**
+ * Read and drop the body of a response nobody will read, so its connection goes
+ * back to the pool, then call `ready`. A body that has already arrived ends
+ * within this turn of the event loop; `ready` never waits longer than that, and
+ * a body that is still open then closes its connection.
+ */
+function discardBody(res: http.IncomingMessage, ready: () => void): void {
+	let bytes = 0;
+	const timer = setImmediate(() => {
+		res.destroy();
+		ready();
+	});
+	res.on("data", (chunk: Buffer) => {
+		bytes += chunk.length;
+		if (bytes > MAX_DISCARDED_BYTES) res.destroy();
+	});
+	res.on("end", () => {
+		clearImmediate(timer);
+		ready();
+	});
+	res.on("error", () => {});
 }
 
 function createDecodedStream(
@@ -442,12 +526,19 @@ function readableToWebStream(
 	signal: AbortSignal | undefined,
 ): ReadableStream<Uint8Array> {
 	let done = false;
+	// Once the response is complete its connection belongs to the pool, and may
+	// already serve another request: closing it here would break that one.
+	let released = false;
+	res.once("end", () => {
+		released = true;
+	});
 
 	const teardown = () => {
 		if (done) return;
 		done = true;
 		signal?.removeEventListener("abort", onAbort);
 		for (const decoder of decoders) decoder.destroy();
+		if (released) return;
 		res.destroy();
 		req?.destroy();
 	};

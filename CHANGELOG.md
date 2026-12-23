@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## 3.8.0 - 2026-12-23
+
+### Changed
+- `linkpeek/node` reuses connections. After a response was read to the end, its connection is kept for up to 4 seconds and serves the next request to the same host, including the next hop of a same-host redirect. With a simulated 50 ms round trip over HTTP, ten pages on one host took 571 ms instead of 1,012 ms and `checkLinks()` with 30 links took 374 ms instead of 629 ms (`npm run benchmark:network`). Pages whose body linkpeek stops reading early still close their connection.
+- Address checks are unchanged for every new connection. A reused connection goes to the address that was checked when it was opened, without another DNS lookup, and is never shared between fetches with a different `allowPrivateIPs` or a custom `lookup`. If the server closed an idle connection, a GET or HEAD request is repeated once on a new one.
+
+### Added
+- `npm run benchmark:network` measures both entry points behind a relay with simulated latency: a redirect, several pages on one host, large pages and `checkLinks()`.
+
 ## 3.7.0 - 2026-12-23
 
 ### Added

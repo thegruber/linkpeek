@@ -183,6 +183,7 @@ Verify each claim against the source before citing it in marketing material. Thi
 ## Claim Policy
 
 - Use `npm run benchmark` for local parser and package-footprint regression checks.
+- Use `npm run benchmark:network` for connection handling with simulated latency; it compares linkpeek's own entry points, not other packages.
 - Use `npm run benchmark:live` only as a network smoke check.
 - Do not make competitive speed claims without a dedicated benchmark harness that uses the same corpus for every package.
 - Refresh package metadata with `npm view` before release notes, launch posts, or marketing pages.

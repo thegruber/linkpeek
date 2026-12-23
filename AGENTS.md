@@ -51,7 +51,7 @@ Install with `npm ci`. Use `npm run quality` for the full gate. See `package.jso
 - Live URL tests must remain opt-in behind `LINKPEEK_LIVE_TESTS=1`.
 - Add tests before behavior changes. For parser/fetch/security changes, first verify the new test fails, then implement.
 - Run `npm run test` before handing off. For release-facing changes also run `npm run build`, `npm run package:check`, and `npm audit`.
-- Benchmark claims must be generated from `npm run benchmark` or documented npm registry commands. Do not invent performance or competitor numbers.
+- Benchmark claims must be generated from `npm run benchmark`, `npm run benchmark:network` or documented npm registry commands. Do not invent performance or competitor numbers.
 
 ## CI/CD
 - GitHub Actions runs lint, typecheck, test, build, audit, and package checks on Node 22, 24, and 26.

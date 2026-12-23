@@ -1,7 +1,7 @@
 import http from "node:http";
 import net, { type AddressInfo } from "node:net";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LinkpeekError, preview } from "../src/index.js";
 import {
 	createPinnedFetch,
@@ -607,5 +607,215 @@ describe("createPinnedFetch (linkpeek/node)", () => {
 		} finally {
 			await new Promise<void>((resolve) => rawServer.close(() => resolve()));
 		}
+	});
+});
+
+describe("connection reuse (linkpeek/node)", () => {
+	const PAGE = "<html><head><title>Reuse</title></head><body>ok</body></html>";
+	let server: http.Server;
+	let base: string;
+	let connections = 0;
+	let lookups = 0;
+	const sockets = new Set<net.Socket>();
+
+	const reusingFetch = () =>
+		createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => {
+				lookups++;
+				return [{ address: "127.0.0.1", family: 4 }];
+			},
+		});
+	const get = (path: string, fetchImpl: typeof fetch) =>
+		preview(`${base}${path}`, { allowPrivateIPs: true, fetch: fetchImpl });
+
+	beforeAll(async () => {
+		server = http.createServer((req, res) => {
+			const url = req.url ?? "";
+			if (url.startsWith("/redirect")) {
+				const body = url.includes("huge") ? "x".repeat(5_000_000) : "moved";
+				res.writeHead(302, { location: "/page" });
+				res.end(body);
+				return;
+			}
+			if (url === "/stalled-redirect") {
+				res.writeHead(302, { location: "/page" });
+				res.write("moved");
+				return;
+			}
+			if (url === "/large") {
+				res.writeHead(200, { "content-type": "text/html" });
+				res.end(PAGE + "x".repeat(5_000_000));
+				return;
+			}
+			if (url === "/gzip") {
+				res.writeHead(200, {
+					"content-type": "text/html",
+					"content-encoding": "gzip",
+				});
+				res.end(gzipSync(PAGE + "x".repeat(200_000)));
+				return;
+			}
+			if (url === "/delayed") {
+				setTimeout(() => {
+					res.writeHead(200, { "content-type": "text/html" });
+					res.end(PAGE);
+				}, 50);
+				return;
+			}
+			res.writeHead(200, { "content-type": "text/html" });
+			res.end(PAGE);
+		});
+		server.on("connection", (socket) => {
+			connections++;
+			sockets.add(socket);
+			socket.on("close", () => sockets.delete(socket));
+		});
+		await new Promise<void>((resolve) =>
+			server.listen(0, "127.0.0.1", resolve),
+		);
+		base = `http://reuse.test:${(server.address() as AddressInfo).port}`;
+	});
+
+	afterAll(async () => {
+		server.closeAllConnections();
+		await new Promise<void>((resolve) => server.close(() => resolve()));
+	});
+
+	beforeEach(() => {
+		connections = 0;
+		lookups = 0;
+	});
+
+	it("reuses one validated connection for sequential pages on a host", async () => {
+		const fetchImpl = reusingFetch();
+		for (let i = 0; i < 10; i++)
+			expect((await get(`/page?${i}`, fetchImpl)).title).toBe("Reuse");
+		expect(connections).toBe(1);
+		// Every connection was opened to an address that was checked for it.
+		expect(lookups).toBe(1);
+	});
+
+	it("follows a same-host redirect on the same connection", async () => {
+		const result = await get("/redirect", reusingFetch());
+		expect(result.title).toBe("Reuse");
+		expect(connections).toBe(1);
+	});
+
+	it("drops the connection instead of downloading a huge redirect body", async () => {
+		const result = await get("/redirect-huge", reusingFetch());
+		expect(result.title).toBe("Reuse");
+		expect(connections).toBe(2);
+		expect(lookups).toBe(2);
+	});
+
+	it("does not wait for a redirect body that never ends", async () => {
+		const started = performance.now();
+		const result = await get("/stalled-redirect", reusingFetch());
+		expect(result.title).toBe("Reuse");
+		expect(performance.now() - started).toBeLessThan(400);
+	});
+
+	it("drops the connection when it stops reading a large page early", async () => {
+		const fetchImpl = reusingFetch();
+		expect((await get("/large", fetchImpl)).title).toBe("Reuse");
+		expect((await get("/page", fetchImpl)).title).toBe("Reuse");
+		expect(connections).toBe(2);
+	});
+
+	it("never closes a connection that already serves another request", async () => {
+		const fetchImpl = reusingFetch();
+		const first = await fetchImpl(`${base}/gzip`);
+		// The wire body is complete, so the connection may go to the next request
+		// while the first body is still unread. Cancelling must not touch it.
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		const second = get("/delayed", fetchImpl);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		await first.body?.cancel();
+		expect((await second).title).toBe("Reuse");
+	});
+
+	it("retries once when the server closed the idle connection", async () => {
+		let served = 0;
+		const raw = net.createServer((socket) => {
+			let onThisSocket = 0;
+			socket.on("error", () => {});
+			socket.on("data", () => {
+				// Answers the first request, then hangs up on the second.
+				if (++onThisSocket > 1) return socket.destroy();
+				served++;
+				socket.write(
+					`HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${PAGE.length}\r\n\r\n${PAGE}`,
+				);
+			});
+		});
+		await new Promise<void>((resolve) => raw.listen(0, "127.0.0.1", resolve));
+		const url = `http://reuse.test:${(raw.address() as AddressInfo).port}/`;
+		const fetchImpl = reusingFetch();
+		try {
+			const read = async (init?: RequestInit) =>
+				(await fetchImpl(url, init)).text();
+			expect(await read()).toBe(PAGE);
+			expect(await read()).toBe(PAGE);
+			expect(served).toBe(2);
+			// Not safe to repeat, so the caller sees the error. The retry above
+			// used its own connection, so prime the pool again first.
+			expect(await read()).toBe(PAGE);
+			await expect(read({ method: "POST" })).rejects.toMatchObject({
+				code: "ECONNRESET",
+			});
+		} finally {
+			await new Promise<void>((resolve) => raw.close(() => resolve()));
+		}
+	});
+
+	it("does not retry when a new connection fails", async () => {
+		let hits = 0;
+		const raw = net.createServer((socket) => {
+			hits++;
+			socket.on("error", () => {});
+			socket.on("data", () => socket.destroy());
+		});
+		await new Promise<void>((resolve) => raw.listen(0, "127.0.0.1", resolve));
+		try {
+			await expect(
+				reusingFetch()(
+					`http://reuse.test:${(raw.address() as AddressInfo).port}/`,
+				),
+			).rejects.toMatchObject({ code: "ECONNRESET" });
+			expect(hits).toBe(1);
+		} finally {
+			await new Promise<void>((resolve) => raw.close(() => resolve()));
+		}
+	});
+
+	it("never hands a connection opened with allowPrivateIPs to a public-only fetch", async () => {
+		const url = `http://localhost:${(server.address() as AddressInfo).port}/page`;
+		const open = createPinnedFetch({ allowPrivateIPs: true });
+		await (await open(url)).text();
+		// Same default resolver, but this one must resolve and refuse by itself.
+		await expect(createPinnedFetch()(url)).rejects.toMatchObject({
+			code: "PRIVATE_NETWORK_BLOCKED",
+		});
+	});
+
+	it("re-checks DNS for every new connection after the pool is empty", async () => {
+		let address = "127.0.0.1";
+		const seen: string[] = [];
+		const fetchImpl = createPinnedFetch({
+			allowPrivateIPs: true,
+			lookup: async () => {
+				seen.push(address);
+				return [{ address, family: 4 }];
+			},
+		});
+		await (await fetchImpl(`${base}/page`)).text();
+		address = "127.0.0.2";
+		await (await fetchImpl(`${base}/page`)).text();
+		expect(seen).toEqual(["127.0.0.1"]);
+		for (const socket of sockets) socket.destroy();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		await fetchImpl(`${base}/page`).catch(() => {});
+		expect(seen).toEqual(["127.0.0.1", "127.0.0.2"]);
 	});
 });
