@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 3.8.0 - 2026-12-23
 
 ### Changed
 - `linkpeek/node` reuses connections. After a response was read to the end, its connection is kept for up to 4 seconds and serves the next request to the same host, including the next hop of a same-host redirect. With a simulated 50 ms round trip over HTTP, ten pages on one host took 571 ms instead of 1,012 ms and `checkLinks()` with 30 links took 374 ms instead of 629 ms (`npm run benchmark:network`). Pages whose body linkpeek stops reading early still close their connection.
