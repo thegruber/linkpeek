@@ -1,7 +1,7 @@
 import { Parser } from "htmlparser2";
 import { LinkpeekError } from "./errors.js";
 import { resolveHttpUrl } from "./resolve.js";
-import type { PreviewOptions, PreviewResult } from "./types.js";
+import type { ImageSource, PreviewOptions, PreviewResult } from "./types.js";
 
 // Elements allowed inside <head>. The first tag outside this set marks the
 // implicit start of <body> for documents that omit <head>/<body> tags.
@@ -492,19 +492,21 @@ export function parseHTML(
 		get("twitter:image"),
 		get("twitter:image:src"),
 	]);
-	const image =
-		ogImage ||
-		twitterImage ||
-		firstSafeUrl([
-			jsonLd.image,
-			jsonLd.thumbnailUrl,
-			imageSrcHref,
-			itempropImage,
-			firstBodyImage,
-		]);
+	const imageCandidates: [ImageSource, string | null][] = [
+		["og", ogImage],
+		["twitter", twitterImage],
+		["json-ld", firstSafeUrl([jsonLd.image, jsonLd.thumbnailUrl])],
+		["link", firstSafeUrl([imageSrcHref])],
+		["microdata", firstSafeUrl([itempropImage])],
+		["body", firstBodyImage],
+	];
+	const [imageSource, image] = imageCandidates.find(([, url]) => url) ?? [
+		null,
+		null,
+	];
 
 	// A body <img> fallback keeps its own width/height attributes.
-	const fromBodyImage = image !== null && image === firstBodyImage;
+	const fromBodyImage = imageSource === "body";
 	const imageWidth =
 		imageDimension(selectedImage?.get("width")) ??
 		(fromBodyImage ? imageDimension(firstBodyImageWidth) : null);
@@ -589,6 +591,7 @@ export function parseHTML(
 		title,
 		description,
 		image,
+		imageSource,
 		imageAlt,
 		imageWidth,
 		imageHeight,

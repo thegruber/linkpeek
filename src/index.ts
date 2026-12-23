@@ -2,7 +2,7 @@ export type { LinkpeekErrorCode } from "./errors.js";
 export { LinkpeekError } from "./errors.js";
 export { isPrivateHost, validateUrl } from "./fetch.js";
 export { parseHTML } from "./parse.js";
-export type { PreviewOptions, PreviewResult } from "./types.js";
+export type { ImageSource, PreviewOptions, PreviewResult } from "./types.js";
 
 import { createFetchContext, type FetchResult, fetchUrl } from "./fetch.js";
 import { extractMetaRefreshUrl, parseHTML } from "./parse.js";
@@ -117,7 +117,10 @@ function mediaResult({
 	const result = emptyResult(finalUrl, statusCode, safeHostname(finalUrl));
 	const mediaTypeHeader = contentType.toLowerCase().split(";", 1)[0].trim();
 	result.mediaType = mediaTypeHeader.split("/")[0] || "website";
-	if (mediaTypeHeader.startsWith("image/")) result.image = finalUrl;
+	if (mediaTypeHeader.startsWith("image/")) {
+		result.image = finalUrl;
+		result.imageSource = "response";
+	}
 	if (mediaTypeHeader.startsWith("video/")) {
 		result.video = finalUrl;
 		result.videoType = mediaTypeHeader;
@@ -138,6 +141,7 @@ function emptyResult(
 		title: null,
 		description: null,
 		image: null,
+		imageSource: null,
 		imageAlt: null,
 		imageWidth: null,
 		imageHeight: null,

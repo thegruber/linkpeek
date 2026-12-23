@@ -33,11 +33,7 @@ export default async function Page({ params }: Props) {
 	const url = absoluteUrl(pagePath(page));
 
 	return (
-		<DocsPage
-			toc={toc}
-			full={page.data.full}
-			className="xl:max-w-[820px]"
-		>
+		<DocsPage toc={toc} full={page.data.full} className="xl:max-w-[820px]">
 			<script
 				type="application/ld+json"
 				// biome-ignore lint/security/noDangerouslySetInnerHtml: escaped JSON-LD
