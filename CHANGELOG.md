@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 3.8.1 - 2026-12-23
 
 ### Security
 - Two regular expressions took quadratic time on a long run of whitespace, so a hostile page could block the event loop, past the `timeout`. Both now run in linear time and match the same input as before.
