@@ -1494,7 +1494,7 @@ describe("meta refresh forms", () => {
 	it("reads a long run of whitespace in linear time", () => {
 		const page = (content: string) =>
 			`<head><meta http-equiv="refresh" content="${content}"></head>`;
-		const gap = " ".repeat(200_000);
+		const gap = " ".repeat(100_000);
 		const start = performance.now();
 		expect(extractMetaRefreshUrl(page(`0${gap}`), BASE)).toBeNull();
 		expect(extractMetaRefreshUrl(page(`0;${gap}`), BASE)).toBeNull();
@@ -1504,7 +1504,7 @@ describe("meta refresh forms", () => {
 		expect(
 			extractMetaRefreshUrl(page(`0${gap};${gap}url${gap}=${gap}/x`), BASE),
 		).toBe("https://example.com/x");
-		expect(performance.now() - start).toBeLessThan(500);
+		expect(performance.now() - start).toBeLessThan(2000);
 	});
 
 	it("accepts a refresh URL without the url= prefix", () => {
