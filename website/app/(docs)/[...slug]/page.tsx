@@ -29,12 +29,12 @@ export default async function Page({ params }: Props) {
 	const { slug } = await params;
 	const page = source.getPage(slug);
 	if (!page) notFound();
-	const MDX = page.data.body;
+	const { body: MDX, toc } = await page.data.load();
 	const url = absoluteUrl(pagePath(page));
 
 	return (
 		<DocsPage
-			toc={page.data.toc}
+			toc={toc}
 			full={page.data.full}
 			className="xl:max-w-[820px]"
 		>
