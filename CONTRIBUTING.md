@@ -36,6 +36,7 @@ LINKPEEK_LIVE_TESTS=1 npm run test
 
 ```bash
 npm run benchmark   # parser modes, retained bytes, stream probe, package size
+npm run benchmark:network   # connection reuse with simulated latency
 npm run downloads   # npm download trend and per-version mix
 LINKPEEK_LIVE_TESTS=1 npm run test   # opt-in live network tests
 ```
