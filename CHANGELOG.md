@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 3.9.0 - 2026-12-23
 
 ### Security
 - `extractLinks()` took quadratic time on text with many unclosed brackets, parentheses, backticks or invalid URLs: 40,000 `[` in a row blocked the event loop for about 2 seconds. It now runs in linear time. `checkLinks()` with a text input, `checkLinksStream()`, `rewriteLinks()` and the command line use the same code.
