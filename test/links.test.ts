@@ -918,6 +918,21 @@ describe("rewriteLinks()", () => {
 			].join("\n"),
 		);
 	});
+
+	it("replaces many links in linear time", async () => {
+		const url = "https://example.com/404";
+		const count = 60_000;
+		const { links } = await checkLinks([url], {
+			fetchImpl: async () => htmlResponse("", 404),
+		});
+		expect(links[0].status).toBe("dead");
+
+		const text = `${url} `.repeat(count);
+		const start = performance.now();
+		// Compare as a boolean: a diff of two texts this long would take minutes.
+		expect(rewriteLinks(text, links) === " ".repeat(count)).toBe(true);
+		expect(performance.now() - start).toBeLessThan(2000);
+	});
 });
 
 describe("sanitizeForAgent()", () => {
