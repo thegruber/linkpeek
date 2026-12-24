@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Changed
+- `rewriteLinks()` builds its output in one pass instead of copying the text for every replaced link. The result is the same.
+
 ## 3.9.0 - 2026-12-23
 
 ### Security

@@ -554,9 +554,9 @@ export function rewriteLinks(
 	const extracted = extractLinks(text);
 	if (extracted.length === 0) return text;
 
-	let output = text;
-	for (let i = extracted.length - 1; i >= 0; i--) {
-		const link = extracted[i];
+	let output = "";
+	let copiedTo = 0;
+	for (const link of extracted) {
 		const status = statusByUrl.get(link.url);
 		if (!status || !targetStatuses.has(status)) continue;
 
@@ -568,10 +568,11 @@ export function rewriteLinks(
 		} else {
 			replacement = bareReplacement;
 		}
-		output = output.slice(0, link.start) + replacement + output.slice(link.end);
+		output += text.slice(copiedTo, link.start) + replacement;
+		copiedTo = link.end;
 	}
 
-	return output;
+	return output + text.slice(copiedTo);
 }
 
 /**
