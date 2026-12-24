@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 4.0.0 - 2026-12-24
 
 ### Security
 - **Breaking on Node.js:** `import { preview } from "linkpeek"` and `checkLinks()` and `checkLinksStream()` from `linkpeek/links` now use the DNS-pinned connections of `linkpeek/node`. Before, only `linkpeek/node` refused a public hostname that points at a private address, such as a cloud metadata service. Other runtimes and the JSR package are unchanged.
