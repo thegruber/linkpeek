@@ -16,6 +16,8 @@
 
 Paste a link into Slack and you get a card with a title, a description and an image. linkpeek is a TypeScript library for building those link previews (unfurling, in Slack's words). Give it a URL and it fetches the page, reads the Open Graph, Twitter Card and JSON-LD tags, and hands you one typed object. It works in Node.js, Bun, Deno and Cloudflare Workers.
 
+It also [checks links](#check-the-links-a-model-writes): give it an AI answer or your docs, and it tells you which URLs exist, which don't, and which it refused to fetch.
+
 Most pages keep all of that in `<head>`, so linkpeek stops reading there and drops the rest of the download. That's why it's fast on big pages, and why it gets by with one dependency.
 
 ```bash
@@ -57,7 +59,7 @@ I measured linkpeek against the five other link preview and Open Graph packages 
 | metascraper 5.59.3 (+7 rules) | 60.8 ms | 1.51 ms | 82.0 MB, 126 packages |
 | open-graph-scraper 6.14.0 | 241 ms | 1.24 ms | 13.8 MB, 28 packages |
 
-On small pages unfurl.js wins by about a quarter of a millisecond. It talks to Node's `http` module directly, while linkpeek uses the standard `fetch` so the same code runs on Workers and Deno. Of the packages that use `fetch`, linkpeek was fastest on every page. The [benchmark page](https://linkpeek.js.org/benchmarks/) has the charts and method, and the [comparison notes](https://github.com/thegruber/linkpeek/blob/main/docs/comparison.md) have every dated run and the commands to reproduce them.
+On small pages unfurl.js wins by about a quarter of a millisecond. This run measured linkpeek 3.6, which used the standard `fetch`, while unfurl.js goes through Node's `http` module, which costs less per request. Of the packages measured on `fetch`, linkpeek was fastest on every page. Since 4.0 linkpeek uses Node's `http` module on Node.js too; I haven't repeated the comparison yet. The [benchmark page](https://linkpeek.js.org/benchmarks/) has the charts and method, and the [comparison notes](https://github.com/thegruber/linkpeek/blob/main/docs/comparison.md) have every dated run and the commands to reproduce them.
 
 Pick something else if you need article text (metascraper), parsing the first URL out of a chat message (link-preview-js), or oEmbed responses fetched for you (unfurl.js). linkpeek finds the oEmbed endpoint but leaves the fetch to you. Migration notes: [link-preview-js](https://linkpeek.js.org/guides/link-preview-js-alternative/) · [open-graph-scraper](https://linkpeek.js.org/guides/open-graph-scraper-alternative/) · [unfurl.js](https://linkpeek.js.org/guides/unfurl-js-alternative/) · [url-metadata](https://linkpeek.js.org/guides/url-metadata-alternative/) · [metascraper](https://linkpeek.js.org/guides/metascraper-alternative/).
 
@@ -88,6 +90,40 @@ export async function GET(req: NextRequest) {
 The same thing for [Express](https://linkpeek.js.org/integrations/node-express/), [Cloudflare Workers](https://linkpeek.js.org/integrations/cloudflare-workers/), [Bun and Supabase Edge Functions](https://github.com/thegruber/linkpeek/tree/main/examples), plus a [React card component](https://linkpeek.js.org/integrations/react/). There's also a guide on [getting the og:image from a URL](https://linkpeek.js.org/guides/get-og-image-from-url/), and one on [using it in AI agent tools](https://linkpeek.js.org/integrations/ai-agents/). `parseHTML()` makes no requests, so it also works in the browser when you already have the HTML.
 
 Using a coding agent? Paste the [agent task](https://linkpeek.js.org/prompt.md) into Claude Code, Cursor, Codex or Copilot and it adds the endpoint and the card for you.
+
+## Check the links a model writes
+
+Language models invent URLs, and a prompt injection can hide a secret in a link's query string. `checkLinks()` takes the answer and the URLs your app actually retrieved, and gives you one verdict per link:
+
+```typescript
+import { checkLinks, rewriteLinks } from "linkpeek/links";
+
+const { links } = await checkLinks(answer, {
+  sources: retrievedUrls, // these come back as "cited" without a request
+});
+
+for (const link of links) {
+  console.log(link.status, link.url);
+}
+
+// Turn the bad ones into plain text before you render the answer
+const cleaned = rewriteLinks(answer, links, {
+  statuses: ["dead", "soft-404", "blocked"],
+});
+```
+
+| Status | Meaning |
+| --- | --- |
+| `cited` | It is in your sources |
+| `reachable` | Fetched, and nothing says the page is missing |
+| `soft-404` | The server answers, but the title says not found or it redirects to the homepage |
+| `dead` | 404, 410, or the host does not exist |
+| `blocked` | Refused: a private address, an invalid URL, or a URL shaped like a leaked secret |
+| `unverifiable` | 403, 429, 5xx, a timeout, or a page one request can't confirm. Not called dead |
+
+`rewriteLinks()` only removes `dead` and `soft-404` links unless you pass `statuses`. Add `blocked` when the answer may contain secrets: linkpeek didn't open the link, but a reader could click it, and a Markdown image loads by itself.
+
+`checkLinksStream()` does the same for a live token stream and doesn't hold it up. `checkArchive: true` asks the Internet Archive whether a missing page ever existed, and `checkDomainAge: true` flags domains registered less than 90 days ago. Both are off by default because they send data to those services. The [AI agents guide](https://linkpeek.js.org/integrations/ai-agents/) shows link tools for the Vercel AI SDK, Anthropic, OpenAI and MCP.
 
 ## From the command line
 
@@ -159,7 +195,7 @@ A preview endpoint fetches whatever URL a user sends it. Without checks, someone
 - internal names like `localhost`, `*.internal` and `*.local`;
 - URLs with credentials in them, and credential headers you might pass by mistake.
 
-On Node.js, linkpeek also resolves the hostname of every hop, refuses private answers and connects only to the address it checked. That closes the DNS-rebinding window with no extra dependencies. The `linkpeek` and `linkpeek/links` imports do this since 4.0; in 3.x, import from `linkpeek/node`.
+On Node.js, linkpeek also resolves the hostname of every hop, refuses private answers and connects only to the address it checked. That closes the DNS-rebinding window with no extra dependencies. `linkpeek` and `linkpeek/links` both do this since 4.0. On 3.x, upgrade or import from `linkpeek/node`. On other runtimes the platform resolves hostnames.
 
 Because of that, a proxy or mock set on the global `fetch` has no effect on Node.js. Pass it yourself with `preview(url, { fetch })`; the platform then resolves the hostname, without the DNS check.
 
@@ -246,36 +282,21 @@ import { parseHTML } from "linkpeek";
 parseHTML("<title>Hello</title>", "https://example.com").title; // "Hello"
 ```
 
-### `linkpeek/links` — verify LLM-generated links
+### `linkpeek/links`
 
-`checkLinks()` and `checkLinksStream()` verify URLs in text, Markdown, or live LLM token streams without blocking the stream or turning your server into an exfiltration relay.
+| Function | What it does |
+| --- | --- |
+| `checkLinks(input, options?)` | Checks every link in a string, or a list of URLs. Resolves to `{ links, summary }` |
+| `checkLinksStream(stream, options?)` | Passes a text stream through unchanged and checks each URL as it completes. Returns `{ stream, result }` |
+| `extractLinks(text)` | Lists the links in text, skipping code |
+| `rewriteLinks(text, links, options?)` | Turns links back into plain text: `dead` and `soft-404` ones, or the `statuses` you pass |
+| `sanitizeForAgent(result, options?)` | Cleans a `PreviewResult` before it goes into a model's context |
 
-- **Provenance first:** URLs matching `sources` resolve in 0 ms as `"cited"` with no outbound request.
-- **Anti-exfiltration guard:** Uncited URLs carrying exfiltration-shaped query strings or credential-bearing path segments are blocked with `SUSPECTED_EXFILTRATION` before opening a socket.
-- **`<head>` soft-404 detection:** Catches HTTP 200 "Not Found" titles, deep-path redirects to `/` or `/404`, and root canonical collapse, returning exact evidence in `signals`.
-- **Honest verdicts:** Separates `"dead"` (`404`, `410`, DNS `ENOTFOUND`) from `"unverifiable"` (`403` WAFs, `429`, `5xx`, timeouts, generic app shells such as Medium's for a made-up post, and a real Reddit or X id under another subreddit or author).
+The [API reference](https://linkpeek.js.org/api/#links) lists the options, statuses and signals.
 
-```typescript
-import { checkLinksStream } from "linkpeek/links"; // DNS-pinned on Node.js since 4.0
-import { rewriteLinks } from "linkpeek/links";
+### `linkpeek/node`
 
-const checked = checkLinksStream(llmStream, {
-  sources: retrievedUrls,
-  onVerdict(verdict) {
-    // Runs on a side channel as each URL finishes streaming
-  },
-});
-
-let text = "";
-for await (const chunk of checked.stream) {
-  text += chunk; // 0 ms pass-through latency
-}
-
-const { links } = await checked.result;
-const cleaned = rewriteLinks(text, links); // optional post-generation cleanup
-```
-
-Also exports `extractLinks()`, `rewriteLinks()`, and `sanitizeForAgent()`.
+You only need this for `createPinnedFetch()`, see [Security](#security). It also exports the same `preview`, `checkLinks` and `checkLinksStream`.
 
 ### `validateUrl(url, allowPrivateIPs?)` and `isPrivateHost(hostname)`
 
@@ -295,7 +316,7 @@ validateUrl("http://169.254.169.254/"); // throws PRIVATE_NETWORK_BLOCKED
 
 **I got a card for a 404.** See [Errors](#errors): check `statusCode`.
 
-**Using a coding agent?** linkpeek ships an [agent skill](https://github.com/thegruber/linkpeek/blob/main/skills/linkpeek/SKILL.md) that tells Claude Code, Codex, Cursor and others when to use `linkpeek`, `linkpeek/node` or `linkpeek/links`. Install it with `npx skills add thegruber/linkpeek --skill linkpeek`, or run `npx skills sync` in a project that already depends on linkpeek.
+**Using a coding agent?** linkpeek ships an [agent skill](https://github.com/thegruber/linkpeek/blob/main/skills/linkpeek/SKILL.md) that tells Claude Code, Codex, Cursor and others how to use `linkpeek` and `linkpeek/links`. Install it with `npx skills add thegruber/linkpeek --skill linkpeek`, or run `npx skills sync` in a project that already depends on linkpeek.
 
 ## Contributing
 

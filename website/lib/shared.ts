@@ -33,7 +33,7 @@ export const previewApi =
 export const home = {
 	title: "TypeScript link preview library",
 	description:
-		"Fast, safe link preview library and URL unfurler for TypeScript. Extracts Open Graph, Twitter Card and JSON-LD metadata on Node.js, Bun, Deno and the edge.",
+		"Fast, safe link preview library and URL unfurler for TypeScript. Extracts Open Graph, Twitter Card and JSON-LD metadata, and checks the links AI models write.",
 };
 
 export const openGraphDefaults = {

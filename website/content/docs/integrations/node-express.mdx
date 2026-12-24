@@ -15,7 +15,7 @@ npm install express linkpeek
 
 ```ts
 import express from "express";
-import { preview } from "linkpeek/node";
+import { preview } from "linkpeek";
 
 const app = express();
 
@@ -53,7 +53,7 @@ Keep errors local, too: a failed preview should become a hostname-only fallback 
 
 - Keep `allowPrivateIPs` disabled for untrusted input.
 
-- Every hop's socket is pinned to its validated DNS answer ([DNS security](/security/#dns)). Since 4.0 the plain `linkpeek` import does this too.
+- Every hop's socket is pinned to its validated DNS answer ([DNS security](/security/#dns)).
 
 - Never forward caller cookies, authorization headers, or internal tokens.
 

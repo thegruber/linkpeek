@@ -10,6 +10,7 @@ Use linkpeek when you need:
 - Open Graph, Twitter Card, JSON-LD, favicon, canonical, media, and oEmbed discovery
 - a small TypeScript package with one runtime dependency
 - safe defaults for untrusted preview URLs
+- checks for the links in LLM output or docs (`linkpeek/links`)
 
 Do not position linkpeek as:
 
@@ -62,13 +63,13 @@ Clean install footprint (`npm install --ignore-scripts`, same command as below):
 
 The previous table listed linkpeek 2.1.7 at 7 packages and 1,360 KiB. Reinstalled on 2026-12-08, 2.1.7 is also 8 packages and 1,892 KiB: `dom-serializer` 3.2.0 (2026-12-03) now pulls `entities` 9 next to htmlparser2's `entities` 8. linkpeek's own files grew by about 320 KiB: the `linkpeek/node` and `linkpeek/links` entry points, and since 3.4.3 a copy of htmlparser2 in the CommonJS build (about 90 KB) so Jest and other CommonJS loaders can require it.
 
-Honest reading: unfurl.js is faster than linkpeek on every small fixture on this machine; the gap is about a quarter of a millisecond. unfurl.js (like url-metadata) requests pages with `node-fetch` over Node's `http` module, which costs less per request than the platform `fetch` linkpeek uses to run unchanged on Bun, Deno and Workers. Among the packages measured on `fetch`, linkpeek is fastest on every fixture. On the large head-first fixture linkpeek is about 4.9× faster than unfurl.js and 20× or more faster than the other packages because it stops after the head.
+Honest reading: unfurl.js is faster than linkpeek on every small fixture on this machine; the gap is about a quarter of a millisecond. unfurl.js (like url-metadata) requests pages with `node-fetch` over Node's `http` module, which costs less per request than the platform `fetch` that linkpeek 3.6 used on every runtime. Since 4.0 linkpeek uses Node's `http` modules on Node.js too, so these numbers do not describe 4.0; repeat the run before quoting it for 4.x. Among the packages measured on `fetch`, linkpeek is fastest on every fixture. On the large head-first fixture linkpeek is about 4.9× faster than unfurl.js and 20× or more faster than the other packages because it stops after the head.
 
 ### Security changes since August (verified 2026-11-14)
 
 - `open-graph-scraper` 6.13.0 (2026-10-29) limits requests to HTTP(S) destinations whose **resolved** IP addresses are public, checks redirect destinations before requesting them, and ignores custom Undici dispatchers ([README](https://github.com/jshemas/openGraphScraper#readme)).
 - `link-preview-js` 6.0.0 (2026-11-10) resolves every hostname, including each redirect hop, with `dns.lookup`, rejects private results, and pins the connection to the checked addresses through an Undici dispatcher to defeat DNS rebinding. `resolveDNSHost: false` disables resolution ([README](https://github.com/OP-Engineering/link-preview-js#readme)).
-- linkpeek validates hostnames and literal IPs on the initial URL and every redirect. The universal root export (`linkpeek`) uses platform `fetch` and does not resolve DNS by default (the opt-in `resolveHost` checks each hop's DNS answers without pinning). Since `3.3.0`, Node.js users can import `preview` (or `createPinnedFetch`) from `linkpeek/node` to resolve each hop once, reject private answers, and pin the socket to the validated IP with no extra dependencies. Keep the root export vs. `linkpeek/node` distinction clear in any security comparison.
+- linkpeek validates hostnames and literal IPs on the initial URL and every redirect. On Node.js it also resolves each hop once, rejects private answers, and pins the socket to the validated IP with no extra dependencies: since 4.0 with every import, from 3.3.0 to 3.x only with `linkpeek/node`. On other runtimes and in the JSR package the platform `fetch` resolves hostnames, and the opt-in `resolveHost` checks each hop's DNS answers without pinning. Keep that Node.js vs. other runtimes distinction clear in any security comparison.
 
 ## Measured install footprint (2026-08-26)
 
@@ -178,7 +179,7 @@ Verify each claim against the source before citing it in marketing material. Thi
 - `open-graph-scraper`: the full package is Node-oriented; maintainers point edge/parse-only consumers to `open-graph-scraper-lite` in issues [#203](https://github.com/jshemas/openGraphScraper/issues/203) and [#252](https://github.com/jshemas/openGraphScraper/issues/252).
 - `url-metadata`: uses `node-fetch` and Node HTTP plumbing. Issue [#103](https://github.com/laurengarcia/url-metadata/issues/103) was fixed in 5.2.2; [#92](https://github.com/laurengarcia/url-metadata/issues/92) documents a narrower Node-stream compatibility problem and does not prove failure in every edge runtime.
 - `metascraper`: actively maintained (Microlink); browser/edge described as "not oriented for that" ([#746](https://github.com/microlinkhq/metascraper/issues/746)).
-- linkpeek's own documented limit: the universal `linkpeek` export relies on platform `fetch` for DNS resolution, so DNS-rebinding protection varies by runtime (see SECURITY.md); on Node.js, `linkpeek/node` closes the rebinding window by pinning every hop's socket to its validated DNS answer. State both honestly in any security-focused comparison.
+- linkpeek's own documented limit: outside Node.js, and in the JSR package, linkpeek relies on platform `fetch` for DNS resolution, so DNS-rebinding protection varies by runtime (see SECURITY.md); on Node.js, linkpeek closes the rebinding window since 4.0 by pinning every hop's socket to its validated DNS answer. State both honestly in any security-focused comparison.
 
 ## Claim Policy
 
