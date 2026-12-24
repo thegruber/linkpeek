@@ -19,7 +19,7 @@
 		"metascraper-url": "6.0.11",
 		"open-graph-scraper": "6.14.1",
 		"unfurl.js": "6.4.0",
-		"url-metadata": "6.3.1"
+		"url-metadata": "6.3.2"
 	},
 	"allowScripts": {
 		"re2@1.27.2": true
