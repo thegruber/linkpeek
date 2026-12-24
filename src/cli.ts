@@ -26,13 +26,16 @@ const USAGE = `Usage:
 
   linkpeek check [files...] [--sources <file>] [--fetch unknown|all|never]
                  [--json] [--timeout <ms>] [--max-links <n>]
-                 [--allow-private-ips]
+                 [--archive] [--domain-age] [--allow-private-ips]
       Check every link in Markdown or text files (or stdin). Exits with 1
       when a link is dead, a soft 404, or blocked (a private address, an
       invalid URL or suspected exfiltration).
       403, 429, 5xx, timeouts and pages one request can't confirm (app
       shells, a Reddit or X id under another owner) are unverifiable.
       Fetches at most 500 links per run unless --max-links says otherwise.
+      --archive asks the Internet Archive whether a missing page ever existed.
+      --domain-age flags domains registered less than 90 days ago.
+      Both send data to other services: the missing URLs, or the domain names.
 
 Private and internal addresses are blocked unless --allow-private-ips is set.
 Docs: https://linkpeek.js.org
@@ -167,6 +170,7 @@ function formatLink(link: LinkCheckResult): string {
 		link.statusCode === null ? null : String(link.statusCode),
 		link.errorCode,
 		...link.signals,
+		link.archiveUrl ? `archived: ${plain(link.archiveUrl)}` : null,
 	].filter(Boolean);
 	const suffix = details.length > 0 ? `  (${details.join(", ")})` : "";
 	return `${link.status.padEnd(14)} ${plain(link.url)}${suffix}`;
@@ -183,6 +187,8 @@ async function runCheck(args: string[], io: CliIO): Promise<number> {
 			json: { type: "boolean" },
 			timeout: { type: "string" },
 			"max-links": { type: "string" },
+			archive: { type: "boolean" },
+			"domain-age": { type: "boolean" },
 			"allow-private-ips": { type: "boolean" },
 		},
 	});
@@ -199,6 +205,8 @@ async function runCheck(args: string[], io: CliIO): Promise<number> {
 	const options: CheckLinksOptions = {
 		fetch: fetchMode,
 		allowPrivateIPs: values["allow-private-ips"] === true,
+		checkArchive: values.archive === true,
+		checkDomainAge: values["domain-age"] === true,
 		maxLinks:
 			parseInteger("--max-links", values["max-links"], 1) ?? CLI_MAX_LINKS,
 	};

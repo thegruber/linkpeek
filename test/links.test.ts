@@ -733,6 +733,281 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 	});
 });
 
+describe("checkLinks() archive and domain age", () => {
+	const DAY = 24 * 60 * 60 * 1000;
+	const daysAgo = (days: number) =>
+		new Date(Date.now() - days * DAY).toISOString();
+	const registration = (date: string) => ({
+		events: [
+			{ eventAction: "expiration", eventDate: "2099-01-01T00:00:00Z" },
+			{ eventAction: "registration", eventDate: date },
+		],
+	});
+
+	/** Answers the lookup services from tables and every other URL as a page. */
+	function services({
+		pages = {},
+		archive = () => Response.json([]),
+		domains = {},
+	}: {
+		pages?: Record<string, () => Response>;
+		archive?: (url: string, signal?: AbortSignal | null) => Response;
+		domains?: Record<string, () => Response>;
+	}) {
+		const lookups: URL[] = [];
+		const fetchImpl = async (
+			input: string | URL | Request,
+			init?: RequestInit,
+		) => {
+			const url = new URL(String(input));
+			if (url.hostname === "web.archive.org") {
+				lookups.push(url);
+				return archive(url.searchParams.get("url") ?? "", init?.signal);
+			}
+			if (url.hostname === "data.iana.org") {
+				lookups.push(url);
+				return Response.json({
+					services: [
+						[["com"], ["http://plain.test/", "https://registry.test/com/"]],
+						[["uk"], ["https://registry.test/uk"]],
+					],
+				});
+			}
+			if (url.hostname === "registry.test") {
+				lookups.push(url);
+				const name = url.pathname.split("/").pop() ?? "";
+				return domains[name]?.() ?? new Response(null, { status: 404 });
+			}
+			return (
+				pages[url.href]?.() ??
+				htmlResponse("<head><title>Missing</title></head>", 404)
+			);
+		};
+		return { fetchImpl, lookups };
+	}
+
+	it("tells a page that once existed from one the archive never saw", async () => {
+		const { fetchImpl, lookups } = services({
+			archive: (url) =>
+				Response.json(
+					url.endsWith("/gone") ? [["timestamp"], ["20200102030405"]] : [],
+				),
+		});
+		const { links } = await checkLinks(
+			["https://example.com/gone#part", "https://example.com/invented*"],
+			{ checkArchive: true, fetchImpl },
+		);
+
+		expect(links.map((l) => [l.status, l.archiveUrl, l.signals])).toEqual([
+			[
+				"dead",
+				"https://web.archive.org/web/20200102030405/https://example.com/gone",
+				[],
+			],
+			["dead", null, ["never-archived"]],
+		]);
+		expect(lookups.map((l) => l.searchParams.get("matchType"))).toEqual([
+			"exact",
+			"exact",
+		]);
+		expect(lookups[0].searchParams.get("filter")).toBe("statuscode:200");
+	});
+
+	it("asks no other service unless told to, and not about working links", async () => {
+		const pages = {
+			"https://example.com/ok": () =>
+				htmlResponse("<head><title>A good page</title></head>"),
+		};
+		const off = services({ pages });
+		const { links } = await checkLinks(
+			["https://example.com/ok", "https://example.com/gone"],
+			{ fetchImpl: off.fetchImpl },
+		);
+		expect(off.lookups).toEqual([]);
+		expect(links[1]).not.toHaveProperty("archiveUrl");
+		expect(links[1]).not.toHaveProperty("domain");
+
+		const on = services({ pages });
+		await checkLinks(["https://example.com/ok"], {
+			checkArchive: true,
+			fetchImpl: on.fetchImpl,
+		});
+		expect(on.lookups).toEqual([]);
+	});
+
+	it("reports an archive that fails as unknown and stops asking after a 429", async () => {
+		const urls = ["https://example.com/a", "https://example.com/b"];
+		for (const [answer, calls] of [
+			[() => new Response(null, { status: 503 }), 2],
+			[() => new Response("<html>"), 2],
+			[() => new Response(null, { status: 429 }), 1],
+		] as const) {
+			const { fetchImpl, lookups } = services({ archive: answer });
+			const { links } = await checkLinks(urls, {
+				checkArchive: true,
+				concurrency: 1,
+				fetchImpl,
+			});
+			expect(links.map((l) => [l.archiveUrl, l.signals])).toEqual([
+				[null, ["archive-unknown"]],
+				[null, ["archive-unknown"]],
+			]);
+			expect(lookups).toHaveLength(calls);
+		}
+	});
+
+	it("never sends secrets or internal hosts to other services", async () => {
+		const { fetchImpl, lookups } = services({});
+		const { links } = await checkLinks(
+			[
+				"https://example.com/x?token=supersecretvalue",
+				`https://example.com/${["ghp", "1234567890abcdef1234"].join("_")}`,
+				"http://localhost:3000/x",
+				"http://10.0.0.8/x",
+				"http://intranet/x",
+				"http://nas.internal/x",
+				"http://app.localhost/x",
+			],
+			{
+				checkArchive: true,
+				checkDomainAge: true,
+				uncitedQueryPolicy: "allow",
+				allowPrivateIPs: true,
+				fetchImpl,
+			},
+		);
+		expect(links.every((l) => l.status === "dead")).toBe(true);
+		expect(links.every((l) => l.signals.includes("archive-unknown"))).toBe(
+			true,
+		);
+		expect(lookups.some((l) => l.hostname === "web.archive.org")).toBe(false);
+		expect(
+			lookups
+				.filter((l) => l.hostname === "registry.test")
+				.map((l) => l.pathname),
+		).toEqual(["/com/domain/example.com"]);
+	});
+
+	it("flags a new domain without changing the verdict", async () => {
+		const page = () => htmlResponse("<head><title>A good page</title></head>");
+		const young = daysAgo(20);
+		const { fetchImpl, lookups } = services({
+			pages: {
+				"https://docs.young.com/a": page,
+				"https://young.com/b": page,
+				"https://old.com/": page,
+			},
+			domains: {
+				"young.com": () => Response.json(registration(young)),
+				"old.com": () => Response.json(registration("1995-08-14T04:00:00Z")),
+			},
+		});
+		const { links } = await checkLinks(
+			["https://docs.young.com/a", "https://young.com/b", "https://old.com/"],
+			{ checkDomainAge: true, fetchImpl },
+		);
+		expect(links.map((l) => [l.status, l.domain, l.signals])).toEqual([
+			["reachable", { name: "young.com", registeredAt: young }, ["new-domain"]],
+			["reachable", { name: "young.com", registeredAt: young }, ["new-domain"]],
+			[
+				"reachable",
+				{ name: "old.com", registeredAt: "1995-08-14T04:00:00.000Z" },
+				[],
+			],
+		]);
+		expect(lookups.filter((l) => l.hostname === "data.iana.org")).toHaveLength(
+			1,
+		);
+	});
+
+	it("does not take the age of a public suffix for that of the domain", async () => {
+		const old = () => Response.json(registration("2017-01-17T00:00:00Z"));
+		const young = daysAgo(5);
+		const urls = ["https://www.shop.co.uk/"];
+		const pages = {
+			[urls[0]]: () => htmlResponse("<head><title>Shop</title></head>"),
+		};
+
+		const found = services({
+			pages,
+			domains: {
+				"co.uk": old,
+				"shop.co.uk": () => Response.json(registration(young)),
+			},
+		});
+		const first = await checkLinks(urls, {
+			checkDomainAge: true,
+			fetchImpl: found.fetchImpl,
+		});
+		expect(first.links[0].domain).toEqual({
+			name: "shop.co.uk",
+			registeredAt: young,
+		});
+
+		const throttled = services({
+			pages,
+			domains: {
+				"co.uk": old,
+				"shop.co.uk": () => new Response(null, { status: 429 }),
+			},
+		});
+		const second = await checkLinks(urls, {
+			checkDomainAge: true,
+			fetchImpl: throttled.fetchImpl,
+		});
+		expect(second.links[0].domain).toBeNull();
+	});
+
+	it("uses the newer domain of a redirect and answers null when a registry has no date", async () => {
+		const young = daysAgo(3);
+		const { fetchImpl } = services({
+			pages: {
+				"https://old.com/go": () =>
+					new Response(null, {
+						status: 302,
+						headers: { location: "https://young.com/landing" },
+					}),
+				"https://young.com/landing": () =>
+					htmlResponse("<head><title>Landing</title></head>"),
+				"https://example.de/": () =>
+					htmlResponse("<head><title>Beispiel</title></head>"),
+				"https://dateless.com/": () =>
+					htmlResponse("<head><title>No date</title></head>"),
+			},
+			domains: {
+				"old.com": () => Response.json(registration("1999-01-01T00:00:00Z")),
+				"young.com": () => Response.json(registration(young)),
+				"dateless.com": () => Response.json({}),
+			},
+		});
+		const { links } = await checkLinks(
+			["https://old.com/go", "https://example.de/", "https://dateless.com/"],
+			{ checkDomainAge: true, fetchImpl },
+		);
+		expect(links[0].domain?.name).toBe("young.com");
+		expect(links[0].signals).toContain("new-domain");
+		expect(links[1].domain).toBeNull();
+		expect(links[2].domain).toBeNull();
+	});
+
+	it("rejects when the caller aborts during a lookup", async () => {
+		const controller = new AbortController();
+		const { fetchImpl } = services({
+			archive: () => {
+				controller.abort(new Error("stopped"));
+				throw controller.signal.reason;
+			},
+		});
+		await expect(
+			checkLinks(["https://example.com/gone"], {
+				checkArchive: true,
+				signal: controller.signal,
+				fetchImpl,
+			}),
+		).rejects.toThrow("stopped");
+	});
+});
+
 describe("checkLinksStream()", () => {
 	it("passes chunks through immediately while verifying chunk-split links on a side channel", async () => {
 		let resolveSlowFetch!: () => void;

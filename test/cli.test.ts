@@ -15,7 +15,8 @@ const pages: Record<string, { status: number; html: string }> = {
 
 const fetchImpl = (async (input: RequestInfo | URL) => {
 	const url = input instanceof Request ? input.url : String(input);
-	const page = pages[url] ?? { status: 404, html: "" };
+	const page = pages[url] ??
+		pages[url.split("?")[0]] ?? { status: 404, html: "" };
 	return new Response(page.html, {
 		status: page.status,
 		headers: { "content-type": "text/html; charset=utf-8" },
@@ -123,6 +124,33 @@ describe("linkpeek check", () => {
 		const { links, summary } = JSON.parse(stdout);
 		expect(summary["not-in-sources"]).toBe(4);
 		expect(links[0]).not.toHaveProperty("preview");
+	});
+
+	it("prints what --archive and --domain-age find without failing on a new domain", async () => {
+		pages["https://web.archive.org/cdx/search/cdx"] = {
+			status: 200,
+			html: '[["timestamp"],["20200102030405"]]',
+		};
+		pages["https://data.iana.org/rdap/dns.json"] = {
+			status: 200,
+			html: '{"services":[[["com"],["https://registry.test/"]]]}',
+		};
+		pages["https://registry.test/domain/example.com"] = {
+			status: 200,
+			html: JSON.stringify({
+				events: [
+					{ eventAction: "registration", eventDate: new Date().toISOString() },
+				],
+			}),
+		};
+		const flags = ["check", "--archive", "--domain-age"];
+
+		const missing = await run(flags, "https://example.com/missing");
+		expect(missing.code).toBe(1);
+		expect(missing.stdout).toContain(
+			"(404, new-domain, archived: https://web.archive.org/web/20200102030405/https://example.com/missing)",
+		);
+		expect((await run(flags, "https://example.com/")).code).toBe(0);
 	});
 
 	it("validates input and flags before reading anything", async () => {

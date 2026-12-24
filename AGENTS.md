@@ -10,6 +10,8 @@ Install with `npm ci`. Use `npm run quality` for the full gate. See `package.jso
 - `src/resolve.ts`: safe URL resolution helpers
 - `src/parse.ts`: SAX parser using `htmlparser2` (entities are decoded exactly once, by htmlparser2; never re-decode its output)
 - `src/fetch.ts`: streaming fetch, byte limit, redirect validation, SSRF host checks, charset detection
+- `src/links.ts`: link extraction and checks (`linkpeek/links`)
+- `src/lookups.ts`: opt-in Internet Archive and domain registry lookups for `checkLinks()`; the only code that sends data to third parties, so it stays off by default
 - `src/index.ts`: public API (`preview`, `parseHTML`, `presets`, `validateUrl`, `isPrivateHost`, `LinkpeekError`)
 
 ## Agent skills
