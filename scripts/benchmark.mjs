@@ -256,7 +256,7 @@ function printText(data) {
 			data.package.unpackedBytes,
 		)} unpacked, ${formatBytes(data.package.esmBytes)} ESM (${formatBytes(
 			data.package.esmGzipBytes,
-		)} gzip), ${data.package.runtimeDependencies} runtime dependency`,
+		)} gzip), ${data.package.runtimeDependencies} runtime dependencies`,
 	);
 	console.log("");
 	console.log("Parse benchmark");

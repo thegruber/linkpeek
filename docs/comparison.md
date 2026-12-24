@@ -8,7 +8,7 @@ Use linkpeek when you need:
 
 - server-side or edge-runtime link preview extraction from a known URL
 - Open Graph, Twitter Card, JSON-LD, favicon, canonical, media, and oEmbed discovery
-- a small TypeScript package with one runtime dependency
+- a small TypeScript package without runtime dependencies
 - safe defaults for untrusted preview URLs
 - checks for the links in LLM output or docs (`linkpeek/links`)
 
@@ -54,12 +54,15 @@ Clean install footprint (`npm install --ignore-scripts`, same command as below):
 
 | Package | Version | Installed packages | `node_modules` |
 | --- | --- | ---: | ---: |
+| linkpeek (2026-12-24, see below) | 4.1.0 | 1 | 636 KiB |
 | linkpeek | 3.6.0 | 8 | 2,216 KiB |
 | unfurl.js | 6.4.0 | 16 | 3,236 KiB |
 | link-preview-js | 6.0.1 | 18 | 8,152 KiB |
 | url-metadata | 6.3.1 | 30 | 10,728 KiB |
 | open-graph-scraper | 6.14.0 | 28 | 14,112 KiB |
 | metascraper + 7 rules | 5.59.3 | 126 | 83,964 KiB |
+
+linkpeek 4.1.0 bundles the parts of `htmlparser2` it uses and has no runtime dependencies. Its row was measured on 2026-12-24 with the same command on the tarball from `npm pack`, on Node.js 24.22.2; linkpeek 4.0.0 took 8 packages and 2,288 KiB in the same session. The other packages were not reinstalled that day.
 
 The previous table listed linkpeek 2.1.7 at 7 packages and 1,360 KiB. Reinstalled on 2026-12-08, 2.1.7 is also 8 packages and 1,892 KiB: `dom-serializer` 3.2.0 (2026-12-03) now pulls `entities` 9 next to htmlparser2's `entities` 8. linkpeek's own files grew by about 320 KiB: the `linkpeek/node` and `linkpeek/links` entry points, and since 3.4.3 a copy of htmlparser2 in the CommonJS build (about 90 KB) so Jest and other CommonJS loaders can require it.
 

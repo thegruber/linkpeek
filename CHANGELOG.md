@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## 4.1.0 - 2026-12-24
+
+### Changed
+- linkpeek has no runtime dependencies anymore. The parts of `htmlparser2` and `entities` it uses are bundled into both formats, so `npm install linkpeek` adds 1 package and 636 KiB instead of 8 packages and 2,288 KiB. Behavior and API are the same.
+- Loading it is faster: on Node.js 24, importing the portable build took 3.7 ms instead of 19.1 ms, and the DNS-pinned Node.js build 27.8 ms instead of 40.3 ms (median of 31 fresh processes each).
+- `npm audit` in your project can't see bundled code, so a fix for `htmlparser2` or `entities` now reaches you as a linkpeek release. The build fails on any published advisory for them. Their versions and licenses are in `dist/THIRD-PARTY-LICENSES.txt` and in the release's `linkpeek.cdx.json`.
+- The JSR package is published as source and still loads `htmlparser2` from npm.
+- Shorter npm description.
+
 ## 4.0.0 - 2026-12-24
 
 ### Security

@@ -118,7 +118,7 @@ const PAGE = `<!DOCTYPE html>
 </form>
 <p id="status" role="status"></p>
 <div id="out"></div>
-<footer>Powered by <a href="https://www.npmjs.com/package/linkpeek">linkpeek</a> on Cloudflare Workers — 1 runtime dependency, small streaming parser.</footer>
+<footer>Powered by <a href="https://www.npmjs.com/package/linkpeek">linkpeek</a> on Cloudflare Workers — no runtime dependencies, small streaming parser.</footer>
 <script>
 const f = document.getElementById("f");
 const out = document.getElementById("out");

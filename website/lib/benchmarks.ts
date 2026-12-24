@@ -58,9 +58,9 @@ export function chart(kind: ChartKind): Chart {
 			rows: sorted(
 				data.install.packages.map((entry) => ({
 					name: entry.name,
-					version: versions[entry.name],
+					version: entry.version ?? versions[entry.name],
 					value: entry.nodeModulesKiB,
-					label: `${formatMiB(entry.nodeModulesKiB)} · ${entry.installedPackages} packages`,
+					label: `${formatMiB(entry.nodeModulesKiB)} · ${formatPackages(entry.installedPackages)}`,
 				})),
 			),
 		};
@@ -120,7 +120,7 @@ export function highlights(): Highlight[] {
 					"smaller",
 				)
 			: figure("Install size", sizes[SELF] / 1024, 1, " MB"),
-		figure("Runtime dependencies", 1, 0, ""),
+		figure("Runtime dependencies", 0, 0, ""),
 	];
 }
 
@@ -195,21 +195,21 @@ export function tiles(): Tile[] {
 			],
 		},
 		{
-			figure: 1,
+			figure: 0,
 			decimals: 0,
 			suffix: "",
-			label: "Runtime dependency: htmlparser2",
+			label: "Runtime dependencies: one install, one package",
 			href: "/benchmarks/#size",
 			bars: [
 				{
 					name: SELF,
 					value: self.installedPackages,
-					label: `${self.installedPackages} packages`,
+					label: formatPackages(self.installedPackages),
 				},
 				{
 					name: nextInstall.name,
 					value: nextInstall.installedPackages,
-					label: `${nextInstall.installedPackages} packages`,
+					label: formatPackages(nextInstall.installedPackages),
 				},
 			],
 		},
@@ -298,6 +298,10 @@ function formatKB(bytes: number): string {
 
 function formatMiB(kib: number): string {
 	return `${(kib / 1024).toFixed(1)} MB`;
+}
+
+function formatPackages(count: number): string {
+	return `${count} ${count === 1 ? "package" : "packages"}`;
 }
 
 function formatDate(day: string): string {

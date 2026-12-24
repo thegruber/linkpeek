@@ -1,7 +1,7 @@
 {
 	"name": "linkpeek",
 	"version": "4.0.0",
-	"description": "Fast, SSRF-safe link preview and URL preview library. Open Graph (OG, OpenGraph) scraper that unfurls URL metadata, oEmbed, Twitter Cards and favicons in TypeScript, Node.js, Bun, Deno and Cloudflare Workers. Also checks links in LLM output and docs.",
+	"description": "Link preview and Open Graph scraper for TypeScript. Unfurl URL metadata, Twitter Cards and oEmbed, SSRF-safe on Node.js, Bun, Deno and edge. Checks LLM links.",
 	"type": "module",
 	"exports": {
 		".": {
@@ -78,7 +78,7 @@
 	"packageManager": "npm@11.21.1",
 	"sideEffects": false,
 	"scripts": {
-		"build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsup",
+		"build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsup && node scripts/third-party-licenses.mjs",
 		"benchmark": "npm run build --silent && node scripts/benchmark.mjs",
 		"benchmark:live": "npm run build --silent && LINKPEEK_LIVE_TESTS=1 node scripts/benchmark.mjs --live",
 		"benchmark:network": "npm run build --silent && node scripts/benchmark-network.mjs",
@@ -91,9 +91,9 @@
 		"test:watch": "vitest",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
-		"audit": "npm audit --omit=dev && npm audit --audit-level=high",
+		"audit": "npm audit --audit-level=high",
 		"audit:benchmark": "npm audit --prefix benchmarks/competitive --package-lock-only",
-		"package:check": "npm run build --silent && node test/package-smoke.mjs && publint && attw --pack . --profile node16 && npm pack --dry-run",
+		"package:check": "npm run build --silent && node test/package-smoke.mjs && node scripts/audit-bundled.mjs && publint && attw --pack . --profile node16 && npm pack --dry-run",
 		"publish:check": "npm run lint && npm run typecheck && npm run test && npm run audit && npm run build --silent",
 		"quality": "npm run lint && npm run typecheck && npm run test:coverage && npm run audit && npm run package:check",
 		"typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
@@ -155,15 +155,13 @@
 		"esbuild@0.28.2": true,
 		"fsevents@2.3.3": true
 	},
-	"dependencies": {
-		"htmlparser2": "^12.0.0"
-	},
 	"devDependencies": {
 		"@arethetypeswrong/cli": "^0.18.5",
 		"@biomejs/biome": "^2.6.10",
 		"@release-it/conventional-changelog": "^12.0.2",
 		"@types/node": "^22.20.5",
 		"@vitest/coverage-v8": "^5.1.0",
+		"htmlparser2": "^12.0.0",
 		"publint": "^0.3.25",
 		"release-it": "^21.3.0",
 		"tsup": "^9.0.0",

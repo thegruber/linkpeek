@@ -220,18 +220,23 @@ try {
 	internal.close();
 }
 
-// htmlparser2 is ESM-only. CommonJS consumers that can't load ESM through
-// require() (Jest, older bundlers) break if a .cjs file requires it, so the
-// CommonJS builds must only require Node built-ins and their sibling files.
+// linkpeek installs nothing else: htmlparser2 is bundled at build time, so a
+// published file may only load Node built-ins and its sibling files. The
+// portable builds must not load Node built-ins either.
 const distDir = new URL("../dist/", import.meta.url);
-for (const file of readdirSync(distDir).filter((f) => f.endsWith(".cjs"))) {
+const portableBuild = /^(index|links)\.c?js$/;
+for (const file of readdirSync(distDir).filter((f) => /\.c?js$/.test(f))) {
 	const code = readFileSync(new URL(file, distDir), "utf8");
-	for (const [, specifier] of code.matchAll(/require\(["']([^"']+)["']\)/g)) {
+	const loads = file.endsWith(".cjs")
+		? /\brequire\(["']([^"']+)["']\)/g
+		: /^(?:import|export)\b[^;]*?["']([^"']+)["'];|\bimport\(["']([^"']+)["']\)/gm;
+	for (const [, first, second] of code.matchAll(loads)) {
+		const specifier = first ?? second;
+		const builtin =
+			specifier.startsWith("node:") || builtinModules.includes(specifier);
 		assert.ok(
-			specifier.startsWith("node:") ||
-				builtinModules.includes(specifier) ||
-				specifier.startsWith("./"),
-			`dist/${file} must not require "${specifier}"; bundle it into the CommonJS build`,
+			specifier.startsWith("./") || (builtin && !portableBuild.test(file)),
+			`dist/${file} must not load "${specifier}"`,
 		);
 	}
 }
@@ -242,6 +247,39 @@ const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 const pkg = JSON.parse(
 	readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 );
+assert.deepEqual(
+	{ ...pkg.dependencies, ...pkg.peerDependencies, ...pkg.optionalDependencies },
+	{},
+	"linkpeek has no runtime dependencies",
+);
+
+// The licenses of the bundled packages ask for their notice in every copy.
+const { bundledPackages } = await import("../scripts/bundled-packages.mjs");
+const bundled = bundledPackages();
+assert.ok(
+	bundled.some(({ name }) => name === "htmlparser2"),
+	"htmlparser2 is part of the build",
+);
+// JSR gets the source, which loads htmlparser2 from npm.
+const jsr = JSON.parse(
+	readFileSync(new URL("../jsr.json", import.meta.url), "utf8"),
+);
+assert.equal(
+	jsr.imports.htmlparser2,
+	`npm:htmlparser2@${pkg.devDependencies.htmlparser2}`,
+	"jsr.json and package.json ask for the same htmlparser2",
+);
+const notices = readFileSync(
+	new URL("THIRD-PARTY-LICENSES.txt", distDir),
+	"utf8",
+);
+for (const { name, version, licenseText } of bundled) {
+	assert.ok(
+		notices.includes(`${name} ${version}`) && notices.includes(licenseText),
+		`dist/THIRD-PARTY-LICENSES.txt covers ${name} ${version}`,
+	);
+}
+
 assert.equal(
 	execFileSync(process.execPath, [cli, "--version"], {
 		encoding: "utf8",

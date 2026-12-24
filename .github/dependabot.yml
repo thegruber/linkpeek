@@ -6,13 +6,12 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # Bundled into dist/, so an update reaches users only with a release.
+      bundled:
+        patterns:
+          - htmlparser2
       dev-tooling:
         dependency-type: development
-        update-types:
-          - minor
-          - patch
-      runtime:
-        dependency-type: production
         update-types:
           - minor
           - patch

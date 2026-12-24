@@ -18,7 +18,7 @@ Paste a link into Slack and you get a card with a title, a description and an im
 
 It also [checks links](#check-the-links-a-model-writes): give it an AI answer or your docs, and it tells you which URLs exist, which don't, and which it refused to fetch.
 
-Most pages keep all of that in `<head>`, so linkpeek stops reading there and drops the rest of the download. That's why it's fast on big pages, and why it gets by with one dependency.
+Most pages keep all of that in `<head>`, so linkpeek stops reading there and drops the rest of the download. That's why it's fast on big pages. It has no dependencies either: the one parser it needs is bundled, so `npm install` adds a single package.
 
 ```bash
 npm install linkpeek
@@ -38,7 +38,7 @@ result.favicon;      // "https://github.githubassets.com/favicons/favicon.svg"
 
 Needs Node.js 22.12 or newer. On Deno: `deno add jsr:@thegruber/linkpeek` ([JSR](https://jsr.io/@thegruber/linkpeek)) or `import { preview } from "npm:linkpeek"`. CI runs Node 22, 24 and 26, Bun and Deno.
 
-<p align="center"><a href="https://linkpeek.js.org/"><img src="https://raw.githubusercontent.com/thegruber/linkpeek/main/assets/brand/readme-hero.png" alt="Calling preview(url) in TypeScript returns a typed result and a link preview card; measured 4.9 times faster than the next package on a 500 kB page, a 1.5 times smaller install, one runtime dependency, and at most 30 kB kept by default (benchmarks measured 8 December 2026)." width="800"></a></p>
+<p align="center"><a href="https://linkpeek.js.org/"><img src="https://raw.githubusercontent.com/thegruber/linkpeek/main/assets/brand/readme-hero.png" alt="Calling preview(url) in TypeScript returns a typed result and a link preview card; measured 4.9 times faster than the next package on a 500 kB page, a 5.1 times smaller install, no runtime dependencies, and at most 30 kB kept by default (speed measured 8 December 2026, install size 24 December 2026)." width="800"></a></p>
 
 ## Used by
 
@@ -52,14 +52,14 @@ I measured linkpeek against the five other link preview and Open Graph packages 
 
 | Package | 500 kB page | Small pages (0.6–2.3 kB) | Clean install |
 | --- | ---: | ---: | ---: |
-| **linkpeek** | **1.56 ms** | 0.78 ms | **2.2 MB, 8 packages** |
+| **linkpeek** | **1.56 ms** | 0.78 ms | **0.6 MB, 1 package** |
 | unfurl.js 6.4.0 | 7.64 ms | 0.52 ms | 3.2 MB, 16 packages |
 | link-preview-js 6.0.1 | 32.8 ms | 1.09 ms | 8.0 MB, 18 packages |
 | url-metadata 6.3.1 | 34.2 ms | 1.76 ms | 10.5 MB, 30 packages |
 | metascraper 5.59.3 (+7 rules) | 60.8 ms | 1.51 ms | 82.0 MB, 126 packages |
 | open-graph-scraper 6.14.0 | 241 ms | 1.24 ms | 13.8 MB, 28 packages |
 
-On small pages unfurl.js wins by about a quarter of a millisecond. This run measured linkpeek 3.6, which used the standard `fetch`, while unfurl.js goes through Node's `http` module, which costs less per request. Of the packages measured on `fetch`, linkpeek was fastest on every page. Since 4.0 linkpeek uses Node's `http` module on Node.js too; I haven't repeated the comparison yet. The [benchmark page](https://linkpeek.js.org/benchmarks/) has the charts and method, and the [comparison notes](https://github.com/thegruber/linkpeek/blob/main/docs/comparison.md) have every dated run and the commands to reproduce them.
+On small pages unfurl.js wins by about a quarter of a millisecond. This run measured linkpeek 3.6, which used the standard `fetch`, while unfurl.js goes through Node's `http` module, which costs less per request. Of the packages measured on `fetch`, linkpeek was fastest on every page. Since 4.0 linkpeek uses Node's `http` module on Node.js too; I haven't repeated the comparison yet. The install size is from 4.1, measured on 24 December 2026; 3.6 took 2.2 MB and 8 packages. The [benchmark page](https://linkpeek.js.org/benchmarks/) has the charts and method, and the [comparison notes](https://github.com/thegruber/linkpeek/blob/main/docs/comparison.md) have every dated run and the commands to reproduce them.
 
 Pick something else if you need article text (metascraper), parsing the first URL out of a chat message (link-preview-js), or oEmbed responses fetched for you (unfurl.js). linkpeek finds the oEmbed endpoint but leaves the fetch to you. Migration notes: [link-preview-js](https://linkpeek.js.org/guides/link-preview-js-alternative/) · [open-graph-scraper](https://linkpeek.js.org/guides/open-graph-scraper-alternative/) · [unfurl.js](https://linkpeek.js.org/guides/unfurl-js-alternative/) · [url-metadata](https://linkpeek.js.org/guides/url-metadata-alternative/) · [metascraper](https://linkpeek.js.org/guides/metascraper-alternative/).
 

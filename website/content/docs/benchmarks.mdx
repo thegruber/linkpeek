@@ -23,7 +23,7 @@ On small pages the packages are less than two milliseconds apart, and real netwo
 
 ## Install footprint [#size]
 
-linkpeek has one runtime dependency, `htmlparser2`. A small install matters most for serverless cold starts, container images and edge bundles.
+linkpeek has no runtime dependencies. Since 4.1 the parts of `htmlparser2` it uses are bundled, so an install adds one package. That size was measured on 24 December 2026; 3.6 took 2.2 MB and 8 packages. A small install matters most for serverless cold starts, container images and edge bundles.
 
 <BenchmarkChart kind="install" />
 
