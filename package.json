@@ -1,6 +1,6 @@
 {
 	"name": "linkpeek",
-	"version": "4.0.0",
+	"version": "4.1.0",
 	"description": "Link preview and Open Graph scraper for TypeScript. Unfurl URL metadata, Twitter Cards and oEmbed, SSRF-safe on Node.js, Bun, Deno and edge. Checks LLM links.",
 	"type": "module",
 	"exports": {
