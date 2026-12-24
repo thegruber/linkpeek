@@ -48,7 +48,7 @@ export interface PreviewOptions {
 	 * It must honor RequestInit.redirect ("manual") and the supplied abort signal
 	 * so redirects stay inside linkpeek's validation loop. If it follows
 	 * redirects anyway, the final `response.url` is still validated.
-	 * (default: globalThis.fetch)
+	 * (default: DNS-pinned connections in the npm package on Node.js, globalThis.fetch elsewhere)
 	 */
 	fetch?: typeof globalThis.fetch;
 	/**

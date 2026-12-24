@@ -37,7 +37,7 @@ if (result.statusCode < 400) {
 | `allowPrivateIPs` | `boolean` | `false` | Allow private/internal IP targets |
 | `resolveHost` | `(hostname) => Promise<string[]>` | none | Opt-in DNS check on the first request and every redirect hop; private answers throw `PRIVATE_NETWORK_BLOCKED`, lookup errors and empty answers throw `FETCH_FAILED` (a `LinkpeekError`, resolver error in `cause`). Example in [DNS checks](/security/#dns) |
 | `signal` | `AbortSignal` | none | Cancel the request from the caller side |
-| `fetch` | `typeof fetch` | `globalThis.fetch` | Custom fetch implementation. It must honor manual redirects and the supplied abort signal; a `response.url` it reports is validated too |
+| `fetch` | `typeof fetch` | DNS-pinned on Node.js, `globalThis.fetch` elsewhere | Custom fetch implementation. It must honor manual redirects and the supplied abort signal; a `response.url` it reports is validated too |
 | `followMetaRefresh` | `boolean` | `false` | Follow one `<head>` `<meta http-equiv="refresh">` redirect with a delay of 10s or less |
 | `includeBodyContent` | `boolean` | `false` | Continue scanning `<body>` for JSON-LD and image fallbacks |
 
@@ -138,6 +138,8 @@ validateUrl("http://169.254.169.254/"); // throws PRIVATE_NETWORK_BLOCKED
 
 ## Node.js DNS-pinned entry point [#node]
 
+Since 4.0, `linkpeek` and `linkpeek/links` use this DNS pinning on Node.js by themselves; in 3.x, import from `linkpeek/node`. You still need the subpath for `createPinnedFetch()`.
+
 The `linkpeek/node` subpath exports a drop-in `preview(url, options?)`, DNS-pinned `checkLinks()` and `checkLinksStream()` (see [below](#links)), and `createPinnedFetch(options?)`, built purely on Node.js built-ins (`node:http`, `node:https`, `node:dns/promises`, `node:zlib`) with zero extra dependencies.
 
 Every new connection resolves DNS once, rejects private/internal answers before opening a socket, and connects directly to the validated IP while keeping TLS SNI and the `Host` header intact — closing the DNS-rebinding window. Thrown errors share the exact same `LinkpeekError` class as the root `linkpeek` export.
@@ -156,7 +158,7 @@ const custom = await preview("https://example.com", { fetch: pinnedFetch });
 
 ## Link checks [#links]
 
-The `linkpeek/links` subpath checks the links in text a model wrote or in your docs. It runs on any runtime with `fetch`; on Node.js, import `checkLinks` and `checkLinksStream` from `linkpeek/node` instead to get DNS pinning. The [AI agents guide](/integrations/ai-agents/#verify-links) shows them in use.
+The `linkpeek/links` subpath checks the links in text a model wrote or in your docs. It runs on any runtime with `fetch`. On Node.js its requests are DNS-pinned since 4.0; in 3.x, import `checkLinks` and `checkLinksStream` from `linkpeek/node` for that. The [AI agents guide](/integrations/ai-agents/#verify-links) shows them in use.
 
 | Function | What it does |
 | --- | --- |

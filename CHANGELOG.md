@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+### Security
+- **Breaking on Node.js:** `import { preview } from "linkpeek"` and `checkLinks()` and `checkLinksStream()` from `linkpeek/links` now use the DNS-pinned connections of `linkpeek/node`. Before, only `linkpeek/node` refused a public hostname that points at a private address, such as a cloud metadata service. Other runtimes and the JSR package are unchanged.
+  - Hostnames that resolve to a private address now throw `PRIVATE_NETWORK_BLOCKED`. If you preview internal pages on purpose, pass `allowPrivateIPs: true`.
+  - `globalThis.fetch` is no longer used on Node.js, so a proxy, a global dispatcher or a test mock set on it has no effect. Pass it yourself to keep it: `preview(url, { fetch })`, or `checkLinks(text, { fetchImpl: fetch })`. The platform then resolves the hostname again, without the DNS check.
+
 ### Added
 - `checkLinks()` and `checkLinksStream()` can tell an invented link from one that is just gone. With `checkArchive: true`, a missing page that once worked gets an `archiveUrl` from the Internet Archive, and one the archive never saw gets the signal `never-archived`.
 - With `checkDomainAge: true`, each fetched link gets the `domain` on record and its registration date. Domains younger than 90 days get the signal `new-domain`.

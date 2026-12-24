@@ -13,6 +13,8 @@ Install with `npm ci`. Use `npm run quality` for the full gate. See `package.jso
 - `src/links.ts`: link extraction and checks (`linkpeek/links`)
 - `src/lookups.ts`: opt-in Internet Archive and domain registry lookups for `checkLinks()`; the only code that sends data to third parties, so it stays off by default
 - `src/index.ts`: public API (`preview`, `parseHTML`, `presets`, `validateUrl`, `isPrivateHost`, `LinkpeekError`)
+- `src/node.ts`: DNS-pinned `preview`, `checkLinks`, `checkLinksStream` and `createPinnedFetch` (`linkpeek/node`)
+- `src/index.node.ts`, `src/links.node.ts`: what `linkpeek` and `linkpeek/links` load on Node.js, through the `node` condition in `package.json`. The edge, browser, Bun and Deno conditions come first so bundlers that also set `node` keep the portable build.
 
 ## Agent skills
 - The only skill this repository publishes is `skills/linkpeek/SKILL.md` (it ships in the npm package). Keep third-party skills (UI, animation, design) out of git: `.agents/skills/` and `.claude/` are ignored, because agentskill.sh and `npx skills add thegruber/linkpeek` list every `SKILL.md` in the repository under linkpeek. To get the docs site's UI and animation skills back in a fresh checkout, run `git archive v3.5.1 .agents/skills .claude/skills | tar -x` (the files land untracked and ignored).
@@ -46,7 +48,7 @@ Install with `npm ci`. Use `npm run quality` for the full gate. See `package.jso
 - Keep private/internal IPs blocked by default; `allowPrivateIPs` is an explicit opt-in.
 - Extracted metadata URLs for image, favicon, canonical, video, audio, and oEmbed must only return `http:` or `https:`.
 - Never recommend forwarding user cookies, authorization headers, or internal service tokens to arbitrary preview URLs.
-- Platform `fetch` owns final DNS resolution; document SSRF limits honestly.
+- On Node.js every npm entry point pins DNS by default. Elsewhere platform `fetch` owns final DNS resolution; document SSRF limits honestly.
 
 ## Testing
 - Fixture and mock tests are the default; keep them deterministic and fast.

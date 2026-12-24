@@ -57,7 +57,7 @@ export const metadata: Metadata = {
 const safety = [
 	"Every redirect is checked before linkpeek follows it.",
 	"URLs that point at private, loopback or cloud-metadata IPs, like 169.254.169.254, are refused by default.",
-	"On Node.js, linkpeek/node pins each hop to its validated DNS answer before opening a socket.",
+	"On Node.js, each hop is pinned to its validated DNS answer before a socket opens. In 3.x that needs the linkpeek/node import.",
 	"It keeps at most 30 kB, so a huge response can't exhaust memory.",
 	"Credential headers are refused, and custom headers are dropped on cross-origin redirects.",
 ];

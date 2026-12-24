@@ -88,6 +88,41 @@ export default defineConfig([
 		],
 	},
 	{
+		// What `linkpeek` and `linkpeek/links` resolve to on Node.js: the portable
+		// build next to it plus the DNS-pinned functions from the node build. The
+		// types are the same, so package.json points at index.d.ts and links.d.ts.
+		entry: ["src/index.node.ts", "src/links.node.ts"],
+		format: ["esm"],
+		dts: false,
+		clean: false,
+		splitting: false,
+		treeshake: true,
+		tsconfig: "tsconfig.node.json",
+		esbuildPlugins: [
+			externalSubpathPlugin({
+				"./index.js": "./index.js",
+				"./links.js": "./links.js",
+				"./node.js": "./node.js",
+			}),
+		],
+	},
+	{
+		entry: ["src/index.node.ts", "src/links.node.ts"],
+		format: ["cjs"],
+		dts: false,
+		clean: false,
+		splitting: false,
+		treeshake: true,
+		tsconfig: "tsconfig.node.json",
+		esbuildPlugins: [
+			externalSubpathPlugin({
+				"./index.js": "./index.cjs",
+				"./links.js": "./links.cjs",
+				"./node.js": "./node.cjs",
+			}),
+		],
+	},
+	{
 		// The `linkpeek` command (package.json "bin"). ESM only; reuses the
 		// published node and index builds instead of bundling a second copy.
 		entry: { cli: "src/bin.ts" },

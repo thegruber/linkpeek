@@ -85,8 +85,8 @@ const scenarios = {
 	},
 };
 const entries = {
-	linkpeek: [root.preview, links.checkLinks],
-	"linkpeek/node": [node.preview, node.checkLinks],
+	"platform fetch": [root.preview, links.checkLinks],
+	"DNS-pinned": [node.preview, node.checkLinks],
 };
 
 const median = (values) =>
