@@ -14,7 +14,7 @@ Agent use is supported via `linkpeek/links` (same DNS pinning on Node.js) for pr
 
 - [API reference](https://linkpeek.js.org/api/index.md): Options, all result fields, presets, validation helpers, and errors.
 - [Troubleshooting](https://linkpeek.js.org/guides/troubleshooting/index.md): Missing metadata, HTTP errors, timeouts, and browser/server boundaries.
-- [README](https://raw.githubusercontent.com/thegruber/linkpeek/main/README.md): Install, API, presets, security defaults, and examples as Markdown.
+- [README](https://raw.githubusercontent.com/thegruber/linkpeek/main/README.md): Install, first example, link checks, errors, and security defaults as Markdown.
 - [AI agent integration](https://linkpeek.js.org/integrations/ai-agents/): Tool output, untrusted metadata, supported use cases, and production controls.
 - [Library comparison](https://linkpeek.js.org/guides/link-preview-library-comparison/index.md): linkpeek vs link-preview-js, open-graph-scraper, metascraper, unfurl.js and url-metadata.
 - [Benchmarks](https://linkpeek.js.org/benchmarks/index.md): Reproducible timings, install size and bytes read against those five packages.
