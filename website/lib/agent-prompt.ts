@@ -10,7 +10,7 @@ export const agentPrompt = `Add link previews to this app with linkpeek.
 
 ## Context
 - linkpeek is a TypeScript library on npm. \`preview(url)\` fetches a page and returns its Open Graph, Twitter Card and JSON-LD metadata as one flat object; missing fields are \`null\`.
-- It reads only the page's <head>, runs on Node.js 22.12+, Bun, Deno and edge runtimes (Cloudflare Workers, Vercel), and has one dependency.
+- It reads only the page's <head>, runs on Node.js 22.12+, Bun, Deno and edge runtimes (Cloudflare Workers, Vercel), and has no dependencies.
 - Docs written for agents: ${siteUrl}llms.txt (full text: ${siteUrl}llms-full.txt).
 
 ## Steps

@@ -23,7 +23,7 @@ On Node.js both resolve every hostname and redirect hop and pin the connection t
 
 - You run on Cloudflare Workers, Vercel Edge, Deno or Bun. linkpeek uses only platform `fetch`, Web Streams and `TextDecoder`.
 - Your users paste links to large pages. linkpeek stops reading after `</head>` and cancels the stream, so most of a 500 kB page is never downloaded or parsed.
-- Install size matters for cold starts or container images. linkpeek has one runtime dependency.
+- Install size matters for cold starts or container images. linkpeek has no runtime dependencies.
 - You want a typed, flat result (`title`, `description`, `image`, `siteName`, `canonicalUrl`, `favicon`) and typed error codes.
 
 ## Migrate getLinkPreview() to preview() [#migrate]

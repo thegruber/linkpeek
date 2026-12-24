@@ -21,18 +21,11 @@ function externalSubpathPlugin(targets: Record<string, string>) {
 
 export default defineConfig([
 	{
+		// htmlparser2 is a development dependency that is bundled into both
+		// formats, so linkpeek installs nothing else. The CommonJS build needs it
+		// anyway: htmlparser2 ships ESM only, and Jest can't require() that.
 		entry: ["src/index.ts"],
-		format: ["esm"],
-		dts: true,
-		clean: false,
-		splitting: false,
-		treeshake: true,
-	},
-	{
-		// htmlparser2 ships ESM only. Bundle it into the CommonJS build so
-		// require("linkpeek") works where require(esm) is unavailable (Jest).
-		entry: ["src/index.ts"],
-		format: ["cjs"],
+		format: ["esm", "cjs"],
 		dts: true,
 		clean: false,
 		splitting: false,

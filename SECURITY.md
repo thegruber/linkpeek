@@ -51,6 +51,10 @@ Runtime `fetch` implementations own DNS resolution and connection establishment.
 
 The special-use address blocklist follows current IANA registries, but network-level policy remains the stronger control and should not be replaced by an application-level blocklist alone.
 
+## Bundled Code
+
+Since 4.1, `linkpeek` has no runtime dependencies. The npm package contains the parts of `htmlparser2` and `entities` it uses, listed with their versions in `dist/THIRD-PARTY-LICENSES.txt` and in the release's CycloneDX file. `npm audit` in your project cannot see bundled code, so fixes for it arrive as a new `linkpeek` release. CI fails on any published advisory for a bundled package.
+
 ## Response Targets
 
 - Initial response: within 7 days

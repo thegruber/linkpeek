@@ -76,12 +76,13 @@
 		}
 	],
 	"install": {
-		"note": "Clean npm install --ignore-scripts of the pinned published version; metascraper includes the same 7 rule packages.",
+		"note": "Clean npm install --ignore-scripts of the pinned published version; metascraper includes the same 7 rule packages. linkpeek is 4.1.0, installed from its npm pack tarball on 2026-12-24.",
 		"packages": [
 			{
 				"name": "linkpeek",
-				"installedPackages": 8,
-				"nodeModulesKiB": 2216
+				"version": "4.1.0",
+				"installedPackages": 1,
+				"nodeModulesKiB": 636
 			},
 			{
 				"name": "unfurl.js",

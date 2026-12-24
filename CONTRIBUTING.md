@@ -45,7 +45,7 @@ LINKPEEK_LIVE_TESTS=1 npm run test   # opt-in live network tests
 
 ## Development guidelines
 
-- Keep runtime dependency count minimal.
+- Add no runtime dependencies. `htmlparser2` is bundled at build time; an advisory for it needs a new linkpeek release.
 - Preserve fast-path behavior:
   - head-only parsing
   - streaming fetch with byte limit

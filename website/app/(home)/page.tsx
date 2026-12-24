@@ -185,7 +185,7 @@ export default async function HomePage() {
 				/>
 				<div className="flex flex-col justify-between gap-8 bg-ink px-5 py-7 text-white sm:px-8 lg:col-span-2 xl:col-span-1 xl:border-ink xl:border-r">
 					<p className="text-[1.35rem] leading-[1.2] tracking-[-0.02em]">
-						One dependency and no headless browser. Runs on Node.js, Bun, Deno
+						No dependencies and no headless browser. Runs on Node.js, Bun, Deno
 						and the edge, or from a terminal:{" "}
 						<code>npx linkpeek &lt;url&gt;</code>.
 					</p>

@@ -23,7 +23,7 @@ metascraper does not fetch, so it was measured as native `fetch` plus metascrape
 
 - You want fetching included. With metascraper, redirect validation, address policy, timeouts, byte limits and credentials belong to your own fetch. linkpeek validates the URL and every redirect, blocks private IP literals, caps the bytes it reads and times out by default.
 - You run on Cloudflare Workers, Vercel Edge, Deno or Bun. metascraper's maintainers describe browser and edge use as [not what it is oriented for](https://github.com/microlinkhq/metascraper/issues/746); linkpeek uses only platform `fetch`, Web Streams and `TextDecoder`.
-- Install size matters: linkpeek has one runtime dependency and no rule packages to choose.
+- Install size matters: linkpeek has no runtime dependencies and no rule packages to choose.
 - You need preview-card fields, not a framework: title, description, image, site name, favicon and canonical URL, typed as a value or `null`.
 
 ## Migrate metascraper to linkpeek [#migrate]

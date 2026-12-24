@@ -38,7 +38,7 @@ Install with `npm ci`. Use `npm run quality` for the full gate. See `package.jso
 - Keep its defenses together: docs-origin allowlist, per-hop DNS check in `lib/guard.ts` (tested in `test/demo-api.test.ts`), 5 s timeout, metadata-only JSON, day-long edge cache, and the Vercel firewall rate limits (20/min and 200/h per IP on `/api/preview`).
 
 ## Design Rules
-- Runtime dependency policy: keep `htmlparser2` as the only runtime dependency.
+- Runtime dependency policy: none. `htmlparser2` is a development dependency that `tsup` bundles into `dist/`; add nothing to `dependencies`. The build writes the bundled packages' licenses to `dist/THIRD-PARTY-LICENSES.txt`. Users get fixes for bundled code only through a linkpeek release, so `scripts/audit-bundled.mjs` fails `npm run package:check` on any advisory for it: update and release then. JSR publishes the source instead and loads `htmlparser2` through `imports` in `jsr.json`; keep its range equal to `package.json`.
 - Default mode is fast: 30 KB, head-first parsing, no body scan, no meta-refresh.
 - `presets.quality` may trade speed for better extraction: 200 KB, body JSON-LD/image fallback, meta-refresh.
 - Do not change the ESM output path: `dist/index.js` is the ESM file because `"type": "module"`.

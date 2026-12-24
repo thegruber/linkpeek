@@ -82,7 +82,7 @@ export function homeMarkdown(): string {
 
 > ${home.description}
 
-linkpeek turns a URL into its title, description, image and favicon from Open Graph, Twitter Card and JSON-LD. It reads only the page head, blocks private addresses by default, and runs on Node.js 22.12+, Bun, Deno and fetch-compatible edge runtimes. One runtime dependency.
+linkpeek turns a URL into its title, description, image and favicon from Open Graph, Twitter Card and JSON-LD. It reads only the page head, blocks private addresses by default, and runs on Node.js 22.12+, Bun, Deno and fetch-compatible edge runtimes. No runtime dependencies.
 
 \`\`\`bash
 npm install linkpeek

@@ -39,7 +39,9 @@ For releases with a [Publish verification job](https://github.com/thegruber/link
 
 ## Inspect dependencies [#dependencies]
 
-Look for `linkpeek.cdx.json` in the [GitHub release assets](https://github.com/thegruber/linkpeek/releases). This CycloneDX software bill of materials lists the runtime dependency tree resolved by the release lockfile. Your application's lockfile may resolve different versions. For older tags without an attachment, run this in the checkout:
+Look for `linkpeek.cdx.json` in the [GitHub release assets](https://github.com/thegruber/linkpeek/releases). Since 4.1, linkpeek has no runtime dependencies, and this CycloneDX software bill of materials lists the packages bundled into it, with their versions. The same list ships in the package as `dist/THIRD-PARTY-LICENSES.txt`. `npm audit` in your project can't see bundled code, so a fix for it arrives as a new linkpeek release. linkpeek's own CI fails on any published advisory for a bundled package.
+
+Up to 4.0, the file lists the runtime dependency tree resolved by the release lockfile, and your application's lockfile may resolve different versions. For older tags without an attachment, run this in the checkout:
 
 ```bash
 npm sbom --package-lock-only --omit=dev --sbom-format=cyclonedx
