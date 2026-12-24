@@ -1,7 +1,7 @@
 ---
 title: "AI agents"
 metaTitle: "Link metadata & LLM link verification for AI agents"
-description: "Build safe link tools for AI agents with linkpeek/node and linkpeek/links: DNS-pinned SSRF protection, provenance-first LLM link verification, soft-404 checks, anti-exfiltration guards, and 0 ms side-channel streaming."
+description: "Build safe link tools for AI agents with linkpeek and linkpeek/links: DNS-pinned SSRF protection, provenance-first LLM link verification, soft-404 checks, anti-exfiltration guards, and 0 ms side-channel streaming."
 heading: "Link metadata & link checks for AI agents"
 ---
 
@@ -17,12 +17,11 @@ Titles and descriptions are supplied by the target site. They can be missing, mi
 npm install linkpeek
 ```
 
-On Node.js, `linkpeek/node` pins every hop's socket to its validated DNS answer, which blocks SSRF and DNS rebinding with no extra dependencies. Since 4.0 the plain `linkpeek` import does the same there. On other runtimes (Cloudflare Workers, Vercel Edge, Deno), import `preview` from `linkpeek`.
+The same imports work on every runtime. On Node.js, linkpeek connects only to the DNS answer it checked, on every redirect hop, which blocks SSRF and DNS rebinding with no extra dependencies. Elsewhere the platform resolves hostnames, so add [egress rules](/security/#dns).
 
 ```ts
-import { LinkpeekError } from "linkpeek";
+import { LinkpeekError, preview } from "linkpeek";
 import { sanitizeForAgent } from "linkpeek/links";
-import { preview } from "linkpeek/node";
 
 export async function inspectLink(url: string) {
 	try {
@@ -69,7 +68,7 @@ import { anthropic } from "@ai-sdk/anthropic";
 import { generateText, jsonSchema, stepCountIs, tool } from "ai";
 
 const { text } = await generateText({
-	model: anthropic("claude-opus-5-5"),
+	model: anthropic("claude-opus-5-6"),
 	tools: {
 		inspect_link: tool({
 			description: inspectLinkDescription,
@@ -91,7 +90,7 @@ import { betaTool } from "@anthropic-ai/sdk/helpers/beta/json-schema";
 const client = new Anthropic();
 
 const message = await client.beta.messages.toolRunner({
-	model: "claude-opus-5-5",
+	model: "claude-opus-5-6",
 	max_tokens: 16000,
 	max_iterations: 5,
 	tools: [
@@ -144,11 +143,10 @@ server.registerTool(
 
 Models frequently emit fabricated URLs on real domains (soft-404s that return HTTP 200 with a "Not Found" page or redirect to `/`), and prompt injections can coax a model into emitting exfiltration URLs such as `https://attacker.tld/?d=<secret>`. Fetching every URL an LLM outputs without provenance and exfiltration checks turns your server into an exfiltration relay.
 
-Use `linkpeek/links`, which runs on edge runtimes, Bun, Deno and Node.js and is DNS-pinned on Node.js since 4.0. In 3.x, import `checkLinks` and `checkLinksStream` from `linkpeek/node` for DNS pinning:
+Use `linkpeek/links`, which runs on Node.js, Bun, Deno and edge runtimes:
 
 ```ts
-import { checkLinksStream } from "linkpeek/node";
-import { rewriteLinks } from "linkpeek/links";
+import { checkLinksStream, rewriteLinks } from "linkpeek/links";
 
 // 0 ms pass-through: text flows immediately while completed URLs are checked on a side channel.
 const checked = checkLinksStream(llmTextStream, {
@@ -166,10 +164,14 @@ for await (const chunk of checked.stream) {
 }
 
 const summary = await checked.result;
-// Optional post-generation cleanup: downgrades dead/soft-404 Markdown links to plain text,
-// while leaving reachable, cited, and unverifiable (403 WAF) links untouched.
-const cleaned = rewriteLinks(fullText, summary.links);
+// Optional cleanup for the stored message: turns these links into plain text and leaves
+// reachable, cited and unverifiable (403 WAF) links untouched.
+const cleaned = rewriteLinks(fullText, summary.links, {
+	statuses: ["dead", "soft-404", "blocked"],
+});
 ```
+
+The stream itself is never changed, so a blocked link has already reached the client when its verdict arrives. If the agent holds secrets, don't render links or Markdown images until they are checked: an image loads by itself and leaks its query string without a click. `rewriteLinks()` keeps blocked links unless you list `"blocked"` in `statuses`.
 
 With the Vercel AI SDK, pass the model's text stream straight in:
 
@@ -190,7 +192,7 @@ For cleaning a `PreviewResult` before placing it in model context, `sanitizeForA
 
 ## Give your coding agent the skill [#skill]
 
-linkpeek ships an [agent skill](https://github.com/thegruber/linkpeek/blob/main/skills/linkpeek/SKILL.md) that tells Claude Code, Codex, Cursor and other coding agents when to use `linkpeek`, `linkpeek/node` or `linkpeek/links`, and how to map `open-graph-scraper` fields.
+linkpeek ships an [agent skill](https://github.com/thegruber/linkpeek/blob/main/skills/linkpeek/SKILL.md) that tells Claude Code, Codex, Cursor and other coding agents how to use `linkpeek` and `linkpeek/links`, and how to map `open-graph-scraper` fields.
 
 ```bash
 npx skills add thegruber/linkpeek --skill linkpeek
@@ -212,7 +214,7 @@ Page metadata is a prompt-injection surface: a remote site controls `<title>`, `
 
 ## Production setup [#production]
 
-- On Node.js, use linkpeek 4.0 or later, or `linkpeek/node` in 3.x, so every redirect hop pins DNS before opening a socket ([DNS security](/security/#dns)).
+- On Node.js, use linkpeek 4.0 or later, so every redirect hop pins DNS before opening a socket ([DNS security](/security/#dns)).
 
 - Keep `allowPrivateIPs` disabled, never forward user cookies or service tokens, rate-limit callers, cache only `2xx` results, and enforce outbound egress policy at the network layer.
 

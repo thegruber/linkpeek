@@ -4,6 +4,10 @@
 
 Install with `npm ci`. Use `npm run quality` for the full gate. See `package.json` for individual commands. For documentation use `npm ci --prefix website`, then `npm run docs:dev` or `npm run docs:build`. Keep live tests and live benchmarks opt-in. Store private Claude preferences only in ignored `CLAUDE.local.md`.
 
+## Concept
+- linkpeek is a fast, safe link layer with two jobs: preview a link (`linkpeek`) and check the links a model or an author wrote (`linkpeek/links`). Link previews lead in every description because people search for them; link checks come second. New features must serve one of the two jobs.
+- Docs, examples, `context7.json`, the skill and the agent prompt teach one import rule: `linkpeek` and `linkpeek/links` on every runtime. `linkpeek/node` appears only for `createPinnedFetch()`. Change these places together: `README.md`, `llms.txt`, `context7.json`, `skills/linkpeek/SKILL.md`, `website/lib/{shared,llms,agent-prompt}.ts`, `website/app/llms.txt/route.ts` and `website/content/docs`.
+
 ## Architecture
 - `src/types.ts`: public TypeScript interfaces
 - `src/errors.ts`: `LinkpeekError` with machine-readable `code` values

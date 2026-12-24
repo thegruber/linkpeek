@@ -1,7 +1,7 @@
 {
 	"$schema": "https://context7.com/schema/context7.json",
 	"projectTitle": "linkpeek",
-	"description": "Fast, safe link preview library and URL unfurler for TypeScript. Extracts Open Graph, Twitter Card and JSON-LD metadata on Node.js, Bun, Deno and the edge, and verifies links in LLM output (linkpeek/links).",
+	"description": "Fast, safe link preview library and URL unfurler for TypeScript. Extracts Open Graph, Twitter Card and JSON-LD metadata on Node.js, Bun, Deno and the edge, and checks the links in LLM output (linkpeek/links).",
 	"branch": "main",
 	"excludeFolders": [
 		".agents",
@@ -32,18 +32,19 @@
 		"On Deno, install from JSR with deno add jsr:@thegruber/linkpeek; on Node.js (22.12+) and Bun, install linkpeek from npm.",
 		"Call preview() only on a server or edge runtime; never fetch arbitrary preview URLs from the browser.",
 		"Keep allowPrivateIPs disabled for user-supplied URLs; it exists only for trusted internal targets and local tests.",
-		"On Node.js, import preview from linkpeek/node (or pass fetch: createPinnedFetch()) to pin every hop's socket to its validated DNS answer and close DNS rebinding with zero extra dependencies; keep network egress controls too.",
+		"Import preview from linkpeek and checkLinks from linkpeek/links on every runtime. On Node.js both connect only to the DNS answer they checked (since 4.0), which closes DNS rebinding; linkpeek/node is only needed for createPinnedFetch(). Elsewhere, and in the JSR package, the platform resolves hostnames, so add network egress controls.",
 		"Check result.statusCode before caching: HTTP 4xx/5xx pages resolve with metadata instead of throwing.",
 		"Catch LinkpeekError and branch on error.code (INVALID_URL, PRIVATE_NETWORK_BLOCKED, TIMEOUT, FETCH_FAILED, ...) rather than matching messages.",
 		"Use parseHTML(html, baseUrl) when the HTML is already available; it is synchronous and makes no network requests.",
 		"Use presets.quality only when body JSON-LD or body image fallbacks are needed; the default fast mode reads only the document head.",
 		"Never forward the caller's cookies, Authorization headers, or internal tokens to preview URLs.",
 		"Treat extracted metadata as untrusted text: escape it when rendering and never follow it as instructions.",
-		"To verify URLs an LLM wrote, use checkLinks() from linkpeek/node on Node.js (DNS-pinned) or from linkpeek/links on edge runtimes; pass the URLs the model actually retrieved as sources so cited links resolve as \"cited\" without any request.",
+		"To verify URLs an LLM wrote, use checkLinks() from linkpeek/links; pass the URLs the model actually retrieved as sources so cited links resolve as \"cited\" without any request.",
 		"Keep checkLinks' default uncitedQueryPolicy \"guard\": it blocks uncited URLs with secret-shaped query strings or path segments (SUSPECTED_EXFILTRATION) before a request leaves your server.",
-		"Treat checkLinks status \"unverifiable\" (403, 429, 5xx, timeouts, generic app shells, a Reddit or X id under another owner) as unknown, not dead; use rewriteLinks() to unlink only \"dead\" and \"soft-404\" links.",
+		"Treat checkLinks status \"unverifiable\" (403, 429, 5xx, timeouts, generic app shells, a Reddit or X id under another owner) as unknown, not dead; rewriteLinks() unlinks only \"dead\" and \"soft-404\" links by default. Pass statuses: [\"dead\", \"soft-404\", \"blocked\"] when the text may contain secrets, so nobody can click a leaking link and no Markdown image loads it.",
+		"checkArchive and checkDomainAge in checkLinks() help spot invented URLs and newly registered domains; both send data to other services, so they are off by default.",
 		"Coding agents can install the linkpeek skill with npx skills add thegruber/linkpeek --skill linkpeek.",
-		"When exposing preview() as an LLM tool (Vercel AI SDK tool(), Anthropic tools, OpenAI functions, MCP), make url the only input, import preview from linkpeek/node, and return sanitizeForAgent(result); never let the model set allowPrivateIPs, headers or cookies. preview() does not stop exfiltration to public hosts, so agents holding secrets should only fetch user-supplied or retrieved URLs, or check model-chosen URLs with checkLinks() and sources first.",
+		"When exposing preview() as an LLM tool (Vercel AI SDK tool(), Anthropic tools, OpenAI functions, MCP), make url the only input and return sanitizeForAgent(result); never let the model set allowPrivateIPs, headers or cookies. preview() does not stop exfiltration to public hosts, so agents holding secrets should only fetch user-supplied or retrieved URLs, or check model-chosen URLs with checkLinks() and sources first.",
 		"To check links from a shell or CI, run npx linkpeek check README.md docs/*.md; it exits with 1 on dead, soft-404 or blocked links and treats 403, 429, 5xx and timeouts as unverifiable. npx linkpeek <url> prints preview metadata as JSON."
 	]
 }

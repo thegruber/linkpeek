@@ -136,36 +136,34 @@ isPrivateHost("metadata.google.internal"); // true
 validateUrl("http://169.254.169.254/"); // throws PRIVATE_NETWORK_BLOCKED
 ```
 
-## Node.js DNS-pinned entry point [#node]
+## DNS pinning on Node.js [#node]
 
-Since 4.0, `linkpeek` and `linkpeek/links` use this DNS pinning on Node.js by themselves; in 3.x, import from `linkpeek/node`. You still need the subpath for `createPinnedFetch()`.
-
-The `linkpeek/node` subpath exports a drop-in `preview(url, options?)`, DNS-pinned `checkLinks()` and `checkLinksStream()` (see [below](#links)), and `createPinnedFetch(options?)`, built purely on Node.js built-ins (`node:http`, `node:https`, `node:dns/promises`, `node:zlib`) with zero extra dependencies.
+Since 4.0, `linkpeek` and `linkpeek/links` pin DNS on Node.js by themselves. You only need the `linkpeek/node` subpath for `createPinnedFetch(options?)`, for example with a custom DNS resolver. It also exports the same `preview`, `checkLinks` and `checkLinksStream`, so 3.x imports keep working. The JSR package doesn't pin by itself: on Node.js, import from `@thegruber/linkpeek/node` there. All of it is built on Node.js built-ins (`node:http`, `node:https`, `node:dns/promises`, `node:zlib`) with zero extra dependencies.
 
 Every new connection resolves DNS once, rejects private/internal answers before opening a socket, and connects directly to the validated IP while keeping TLS SNI and the `Host` header intact — closing the DNS-rebinding window. Thrown errors share the exact same `LinkpeekError` class as the root `linkpeek` export.
 
 ```ts
-import { LinkpeekError } from "linkpeek";
-import { createPinnedFetch, preview } from "linkpeek/node";
+import { preview } from "linkpeek";
+import { createPinnedFetch } from "linkpeek/node";
 
-// Drop-in Node.js preview() with DNS pinning on every hop
+// Pinned by default on Node.js
 const card = await preview("https://example.com");
 
-// Or build a reusable pinned fetch with a custom resolver (e.g. tests)
-const pinnedFetch = createPinnedFetch({ allowPrivateIPs: false });
+// Your own resolver, with the same checks
+const pinnedFetch = createPinnedFetch({ lookup: myLookup });
 const custom = await preview("https://example.com", { fetch: pinnedFetch });
 ```
 
 ## Link checks [#links]
 
-The `linkpeek/links` subpath checks the links in text a model wrote or in your docs. It runs on any runtime with `fetch`. On Node.js its requests are DNS-pinned since 4.0; in 3.x, import `checkLinks` and `checkLinksStream` from `linkpeek/node` for that. The [AI agents guide](/integrations/ai-agents/#verify-links) shows them in use.
+The `linkpeek/links` subpath checks the links in text a model wrote or in your docs. It runs on any runtime with `fetch`. On Node.js its requests are [DNS-pinned](#node). The [AI agents guide](/integrations/ai-agents/#verify-links) shows them in use.
 
 | Function | What it does |
 | --- | --- |
 | `checkLinks(input, options?)` | Checks every link in a string, or a list of URLs. Resolves to `{ links, summary }`. |
 | `checkLinksStream(stream, options?)` | Passes a text stream through unchanged and checks each URL as it completes. Returns `{ stream, result }`. |
 | `extractLinks(text)` | Lists the Markdown, autolink, reference and bare URLs in text, skipping code. |
-| `rewriteLinks(text, links, options?)` | Turns `dead` and `soft-404` Markdown links back into plain text. |
+| `rewriteLinks(text, links, options?)` | Turns links back into plain text: `dead` and `soft-404` ones, or the `statuses` you pass. |
 | `sanitizeForAgent(result, options?)` | Strips control and invisible characters from a `PreviewResult`, caps field lengths and marks it `untrustedExternalMetadata: true`. |
 
 ```ts
@@ -193,6 +191,8 @@ const { links, summary } = await checkLinks(answer, {
 | `signal` | none | Cancels the remaining checks. |
 
 `checkLinksStream()` also takes `onVerdict(link)`, called as each link resolves.
+
+`rewriteLinks()` takes `statuses` (default `["dead", "soft-404"]`) and `bareReplacement`, the text that replaces a URL without a label (default `""`). Add `"blocked"` to `statuses` when the text may contain secrets, so nobody can click a leaking link and no Markdown image loads it.
 
 `status` is one of:
 

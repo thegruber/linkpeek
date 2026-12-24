@@ -57,7 +57,7 @@ export const metadata: Metadata = {
 const safety = [
 	"Every redirect is checked before linkpeek follows it.",
 	"URLs that point at private, loopback or cloud-metadata IPs, like 169.254.169.254, are refused by default.",
-	"On Node.js, each hop is pinned to its validated DNS answer before a socket opens. In 3.x that needs the linkpeek/node import.",
+	"On Node.js, linkpeek connects only to the DNS answer it checked, so a hostname can't switch to a private address in between.",
 	"It keeps at most 30 kB, so a huge response can't exhaust memory.",
 	"Credential headers are refused, and custom headers are dropped on cross-origin redirects.",
 ];
@@ -107,8 +107,7 @@ const verdicts: { status: string; text: string; fails?: boolean }[] = [
 	},
 ];
 
-const checkExample = `// On Node.js. Elsewhere: "linkpeek/links"
-import { checkLinks } from "linkpeek/node";
+const checkExample = `import { checkLinks, rewriteLinks } from "linkpeek/links";
 
 const { links } = await checkLinks(answer, {
   sources: retrievedUrls, // cited: no request
@@ -116,7 +115,12 @@ const { links } = await checkLinks(answer, {
 
 for (const link of links) {
   console.log(link.status, link.url);
-}`;
+}
+
+// Bad links become plain text
+const safe = rewriteLinks(answer, links, {
+  statuses: ["dead", "soft-404", "blocked"],
+});`;
 
 const comparisons = [
 	["linkpeek vs link-preview-js", "/guides/link-preview-js-alternative/"],
@@ -316,7 +320,8 @@ export default async function HomePage() {
 						a secret in a query string. <code>linkpeek/links</code> says which
 						links came from your sources, which really exist and which it
 						refused to fetch. It works on a finished answer or a live token
-						stream.
+						stream. Two opt-in lookups help spot invented pages and domains
+						registered in the last 90 days.
 					</p>
 					<Link
 						href="/integrations/ai-agents/#verify-links"

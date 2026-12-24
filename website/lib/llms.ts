@@ -99,9 +99,11 @@ if (card.statusCode < 400) {
 
 ## Entry points
 
-- \`linkpeek\`: \`preview()\`, \`parseHTML()\`, \`presets\`, \`validateUrl()\`, \`isPrivateHost()\` and \`LinkpeekError\`, on any runtime with fetch. DNS-pinned on Node.js since 4.0.
-- \`linkpeek/node\`: \`preview()\`, \`checkLinks()\`, \`checkLinksStream()\` and \`createPinnedFetch()\` with every hop pinned to its validated DNS answer (Node.js only).
-- \`linkpeek/links\`: \`checkLinks()\`, \`checkLinksStream()\`, \`extractLinks()\`, \`rewriteLinks()\` and \`sanitizeForAgent()\` for verifying the links in LLM output. DNS-pinned on Node.js since 4.0.
+\`linkpeek\` and \`linkpeek/links\` run on any runtime with fetch. On Node.js both connect only to the DNS answer they checked (since 4.0).
+
+- \`linkpeek\`: \`preview()\`, \`parseHTML()\`, \`presets\`, \`validateUrl()\`, \`isPrivateHost()\` and \`LinkpeekError\`, for previewing links.
+- \`linkpeek/links\`: \`checkLinks()\`, \`checkLinksStream()\`, \`extractLinks()\`, \`rewriteLinks()\` and \`sanitizeForAgent()\` for checking the links in LLM output or docs.
+- \`linkpeek/node\`: \`createPinnedFetch()\` for a custom DNS resolver (Node.js only).
 - CLI: \`npx linkpeek <url>\` prints preview metadata as JSON; \`npx linkpeek check README.md\` checks every link in a file and exits with 1 when one is dead, a soft 404 or blocked.
 
 For coding agents: [task](${siteUrl}prompt.md), [llms.txt](${siteUrl}llms.txt) and the skill (\`npx skills add thegruber/linkpeek --skill linkpeek\`).
