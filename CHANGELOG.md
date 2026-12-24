@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+### Added
+- `checkLinks()` and `checkLinksStream()` can tell an invented link from one that is just gone. With `checkArchive: true`, a missing page that once worked gets an `archiveUrl` from the Internet Archive, and one the archive never saw gets the signal `never-archived`.
+- With `checkDomainAge: true`, each fetched link gets the `domain` on record and its registration date. Domains younger than 90 days get the signal `new-domain`.
+- `linkpeek check --archive` and `--domain-age` do the same on the command line. Both lookups are off by default because they send data to other services, and neither changes a link's status or the exit code.
+
 ### Changed
 - `rewriteLinks()` builds its output in one pass instead of copying the text for every replaced link. The result is the same.
 

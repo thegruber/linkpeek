@@ -6,6 +6,13 @@ import {
 	preview,
 	validateUrl,
 } from "./index.js";
+import {
+	createLinkLookups,
+	type LinkLookups,
+	type RegisteredDomain,
+} from "./lookups.js";
+
+export type { RegisteredDomain } from "./lookups.js";
 
 /** Syntax form in which a URL was found in text or Markdown. */
 export type ExtractedLinkKind = "markdown" | "autolink" | "reference" | "bare";
@@ -55,7 +62,13 @@ export type LinkSignal =
 	| "cross-origin-redirect"
 	| "punycode-host"
 	| "invisible-unicode"
-	| "max-links-exceeded";
+	| "max-links-exceeded"
+	/** `checkArchive`: a missing page with no working copy in the Internet Archive, so the URL may be invented. */
+	| "never-archived"
+	/** `checkArchive`: the Internet Archive could not be asked, or did not answer. */
+	| "archive-unknown"
+	/** `checkDomainAge`: the domain was registered less than 90 days ago. */
+	| "new-domain";
 
 /** Error codes that can explain a `"blocked"` or `"unverifiable"` verdict. */
 export type LinkCheckErrorCode =
@@ -114,6 +127,20 @@ export interface CheckLinksOptions {
 	maxBytes?: number;
 	/** Allow fetching private/internal IPs (default: false). */
 	allowPrivateIPs?: boolean;
+	/**
+	 * Ask the Internet Archive about `dead` and `soft-404` links (default: false).
+	 * A page that once worked gets an `archiveUrl`; one the archive never saw
+	 * gets the signal `"never-archived"`. Sends those URLs to web.archive.org,
+	 * except internal hosts and URLs that look like they carry a secret.
+	 */
+	checkArchive?: boolean;
+	/**
+	 * Look up when the domain of each fetched link was registered (default:
+	 * false). Domains younger than 90 days get the signal `"new-domain"`. Sends
+	 * the domain name to its registry. Some registries, such as `.de` and `.io`,
+	 * publish no date.
+	 */
+	checkDomainAge?: boolean;
 	/** Optional AbortSignal to cancel remaining checks. */
 	signal?: AbortSignal;
 	/** Custom `fetch` implementation passed through to `preview()`. */
@@ -151,6 +178,13 @@ export interface LinkCheckResult {
 	signals: LinkSignal[];
 	/** Full `PreviewResult` when fetched and resolved; otherwise null. */
 	preview: PreviewResult | null;
+	/** Newest working copy in the Internet Archive, or null. Only set when `checkArchive` asked for it. */
+	archiveUrl?: string | null;
+	/**
+	 * Registered domain of the link, or of its redirect target when that is newer;
+	 * null when unknown. Only set when `checkDomainAge` asked for it.
+	 */
+	domain?: RegisteredDomain | null;
 }
 
 /** Aggregate result returned by `checkLinks()` and `checkLinksStream().result`. */
@@ -231,6 +265,7 @@ const DEFAULT_CONCURRENCY = 5;
 const DEFAULT_MAX_LINKS = 20;
 const DEFAULT_LINK_TIMEOUT = 5_000;
 const DEFAULT_MAX_BYTES = 30_000;
+const NEW_DOMAIN_MS = 90 * 24 * 60 * 60 * 1000;
 
 const SENSITIVE_QUERY_KEYS = new Set([
 	"d",
@@ -652,6 +687,11 @@ function createLinkChecker(options: CheckLinksOptions): LinkChecker {
 		if (normalized) citedSet.add(normalized);
 	}
 
+	const lookups =
+		options.checkArchive || options.checkDomainAge
+			? createLinkLookups(options.fetchImpl, options.signal)
+			: null;
+
 	let active = 0;
 	let fetchedCount = 0;
 	const queue: (() => void)[] = [];
@@ -812,44 +852,118 @@ function createLinkChecker(options: CheckLinksOptions): LinkChecker {
 
 			await acquire();
 			try {
-				const result = await previewFn(fetchTarget, {
-					...options.previewOptions,
-					timeout,
-					maxBytes,
-					allowPrivateIPs,
-					signal: options.signal,
-					fetch: options.fetchImpl,
-				});
-
-				if (safeOrigin(result.url) !== parsed.origin) {
-					addSignal(signals, "cross-origin-redirect");
+				const verdict = await fetchVerdict(rawUrl, fetchTarget, cited, signals);
+				if (lookups) {
+					await addLookups(verdict, fetchTarget, lookups, options);
+					options.signal?.throwIfAborted();
 				}
-				if (
-					hasUnsafeUnicode(result.title) ||
-					hasUnsafeUnicode(result.description)
-				) {
-					addSignal(signals, "invisible-unicode");
-				}
-
-				const status = classifyHttpResult(parsed, result, signals);
-				return {
-					url: rawUrl,
-					finalUrl: result.url,
-					status,
-					cited,
-					statusCode: result.statusCode,
-					errorCode: null,
-					signals,
-					preview: result,
-				};
-			} catch (err) {
-				if (options.signal?.aborted) throw err;
-				return classifyFetchError(rawUrl, cited, signals, err);
+				return verdict;
 			} finally {
 				release();
 			}
 		},
 	};
+
+	async function fetchVerdict(
+		rawUrl: string,
+		fetchTarget: string,
+		cited: boolean,
+		signals: LinkSignal[],
+	): Promise<LinkCheckResult> {
+		const parsed = new URL(rawUrl);
+		try {
+			const result = await previewFn(fetchTarget, {
+				...options.previewOptions,
+				timeout,
+				maxBytes,
+				allowPrivateIPs,
+				signal: options.signal,
+				fetch: options.fetchImpl,
+			});
+
+			if (safeOrigin(result.url) !== parsed.origin) {
+				addSignal(signals, "cross-origin-redirect");
+			}
+			if (
+				hasUnsafeUnicode(result.title) ||
+				hasUnsafeUnicode(result.description)
+			) {
+				addSignal(signals, "invisible-unicode");
+			}
+
+			const status = classifyHttpResult(parsed, result, signals);
+			return {
+				url: rawUrl,
+				finalUrl: result.url,
+				status,
+				cited,
+				statusCode: result.statusCode,
+				errorCode: null,
+				signals,
+				preview: result,
+			};
+		} catch (err) {
+			if (options.signal?.aborted) throw err;
+			return classifyFetchError(rawUrl, cited, signals, err);
+		}
+	}
+}
+
+/** Add what the archive and the domain registry know to a finished verdict. */
+async function addLookups(
+	verdict: LinkCheckResult,
+	fetchedUrl: string,
+	lookups: LinkLookups,
+	options: CheckLinksOptions,
+): Promise<void> {
+	const missing = verdict.status === "dead" || verdict.status === "soft-404";
+	const answered = verdict.statusCode !== null;
+
+	const [archived, domain] = await Promise.all([
+		options.checkArchive && missing
+			? askArchive(fetchedUrl, lookups)
+			: undefined,
+		options.checkDomainAge && answered
+			? newestDomain([fetchedUrl, verdict.finalUrl ?? fetchedUrl], lookups)
+			: undefined,
+	]);
+
+	if (archived !== undefined) {
+		verdict.archiveUrl = archived?.url ?? null;
+		if (!archived) addSignal(verdict.signals, "archive-unknown");
+		else if (!archived.url) addSignal(verdict.signals, "never-archived");
+	}
+	if (domain !== undefined) {
+		verdict.domain = domain;
+		if (domain && Date.now() - Date.parse(domain.registeredAt) < NEW_DOMAIN_MS)
+			addSignal(verdict.signals, "new-domain");
+	}
+}
+
+async function askArchive(rawUrl: string, lookups: LinkLookups) {
+	const url = new URL(rawUrl);
+	// Cited links and `uncitedQueryPolicy: "allow"` skip the guard before the
+	// fetch, but a secret still must not reach a third party.
+	if (hasCredentialInPath(url.pathname) || looksLikeExfiltration(url))
+		return null;
+	url.hash = "";
+	return await lookups.archive(url.href);
+}
+
+/** A redirect can lead from an old domain to a new one, so the newest counts. */
+async function newestDomain(
+	urls: readonly string[],
+	lookups: LinkLookups,
+): Promise<RegisteredDomain | null> {
+	const hosts = new Set(urls.map((url) => new URL(url).hostname));
+	const found = await Promise.all([...hosts].map((h) => lookups.domain(h)));
+	return found.reduce(
+		(newest, domain) =>
+			domain && (!newest || domain.registeredAt > newest.registeredAt)
+				? domain
+				: newest,
+		null,
+	);
 }
 
 function classifyHttpResult(

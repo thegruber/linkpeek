@@ -186,6 +186,8 @@ const { links, summary } = await checkLinks(answer, {
 | `timeout` | `5000` | Milliseconds per link. |
 | `maxBytes` | `30_000` | Decoded bytes read per link. |
 | `allowPrivateIPs` | `false` | Allow private and internal addresses. |
+| `checkArchive` | `false` | Ask the Internet Archive about `dead` and `soft-404` links. |
+| `checkDomainAge` | `false` | Look up when the domain of each fetched link was registered. |
 | `signal` | none | Cancels the remaining checks. |
 
 `checkLinksStream()` also takes `onVerdict(link)`, called as each link resolves.
@@ -202,7 +204,30 @@ const { links, summary } = await checkLinks(answer, {
 | `blocked` | Refused; `errorCode` says why. |
 | `not-in-sources` | Not in `sources`, with `fetch: "never"`. |
 
-`errorCode` is a `LinkpeekErrorCode`, `"SUSPECTED_EXFILTRATION"` or `"DISALLOWED_HOST"`. `signals` lists the evidence: `title-not-found`, `redirected-to-root`, `redirected-to-error`, `canonical-is-root`, `generic-title`, `redirected-to-other-owner`, `cross-origin-redirect`, `punycode-host`, `invisible-unicode` and `max-links-exceeded`.
+`errorCode` is a `LinkpeekErrorCode`, `"SUSPECTED_EXFILTRATION"` or `"DISALLOWED_HOST"`. `signals` lists the evidence: `title-not-found`, `redirected-to-root`, `redirected-to-error`, `canonical-is-root`, `generic-title`, `redirected-to-other-owner`, `cross-origin-redirect`, `punycode-host`, `invisible-unicode`, `max-links-exceeded`, `never-archived`, `archive-unknown` and `new-domain`.
+
+### Invented links and new domains [#lookups]
+
+Models invent URLs, and [attackers register invented domains](https://unit42.paloaltonetworks.com/phantom-squatting-hallucinated-web-domains/). Two optional lookups help you spot both. They add evidence and never change `status`.
+
+```ts
+const { links } = await checkLinks(answer, {
+	checkArchive: true,
+	checkDomainAge: true,
+});
+// links[0].archiveUrl: "https://web.archive.org/web/2015…" or null
+// links[0].domain: { name: "example.com", registeredAt: "1995-08-14T04:00:00.000Z" } or null
+```
+
+| Signal | Meaning |
+| --- | --- |
+| `never-archived` | The page is missing and the Internet Archive has no working copy. The URL may be invented. It is not proof: new and rarely visited pages are often not archived. |
+| `archive-unknown` | The archive refused, did not answer, or was not asked because the URL looks like it carries a secret or points to an internal host. |
+| `new-domain` | The domain was registered less than 90 days ago. |
+
+`domain` is the name the registry has on record, so a page on `someone.vercel.app` gets the age of `vercel.app`. After a redirect, the newer of the two domains counts. `domain` is `null` when the registry publishes no date, which includes `.de` and `.io`.
+
+Both lookups are off by default because they send data to other services: `checkArchive` sends the missing URLs to `web.archive.org`, and `checkDomainAge` sends domain names to their registries and loads the list of registries from `data.iana.org`, at most once a day per process. Each lookup can add up to 10 seconds to a link, or more when several names have to be tried.
 
 ## TypeScript and CommonJS [#types]
 
