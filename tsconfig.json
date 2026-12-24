@@ -21,6 +21,7 @@
 		"dist",
 		"test",
 		"src/node.ts",
+		"src/*.node.ts",
 		"src/cli.ts",
 		"src/bin.ts"
 	]

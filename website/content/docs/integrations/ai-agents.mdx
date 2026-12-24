@@ -17,7 +17,7 @@ Titles and descriptions are supplied by the target site. They can be missing, mi
 npm install linkpeek
 ```
 
-On Node.js, import `preview` from `linkpeek/node` so every hop's socket is pinned to its validated DNS answer (blocking SSRF and DNS rebinding with no extra dependencies). On edge runtimes (Cloudflare Workers, Vercel Edge, Deno), import `preview` from `linkpeek`.
+On Node.js, `linkpeek/node` pins every hop's socket to its validated DNS answer, which blocks SSRF and DNS rebinding with no extra dependencies. Since 4.0 the plain `linkpeek` import does the same there. On other runtimes (Cloudflare Workers, Vercel Edge, Deno), import `preview` from `linkpeek`.
 
 ```ts
 import { LinkpeekError } from "linkpeek";
@@ -144,7 +144,7 @@ server.registerTool(
 
 Models frequently emit fabricated URLs on real domains (soft-404s that return HTTP 200 with a "Not Found" page or redirect to `/`), and prompt injections can coax a model into emitting exfiltration URLs such as `https://attacker.tld/?d=<secret>`. Fetching every URL an LLM outputs without provenance and exfiltration checks turns your server into an exfiltration relay.
 
-Use `linkpeek/links` (portable across edge runtimes, Bun, Deno, and Node.js) or the DNS-pinned `checkLinks` / `checkLinksStream` exports from `linkpeek/node`:
+Use `linkpeek/links`, which runs on edge runtimes, Bun, Deno and Node.js and is DNS-pinned on Node.js since 4.0. In 3.x, import `checkLinks` and `checkLinksStream` from `linkpeek/node` for DNS pinning:
 
 ```ts
 import { checkLinksStream } from "linkpeek/node";
@@ -212,7 +212,7 @@ Page metadata is a prompt-injection surface: a remote site controls `<title>`, `
 
 ## Production setup [#production]
 
-- On Node.js, import `preview` from `linkpeek/node` so every redirect hop pins DNS before opening a socket ([DNS security](/security/#dns)).
+- On Node.js, use linkpeek 4.0 or later, or `linkpeek/node` in 3.x, so every redirect hop pins DNS before opening a socket ([DNS security](/security/#dns)).
 
 - Keep `allowPrivateIPs` disabled, never forward user cookies or service tokens, rate-limit callers, cache only `2xx` results, and enforce outbound egress policy at the network layer.
 

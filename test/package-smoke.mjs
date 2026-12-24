@@ -111,6 +111,115 @@ for (const [format, library] of [
 	assert.equal(result.title, "Packed output", `${format} parser behavior`);
 }
 
+// What an app gets from `import "linkpeek"` depends on the runtime: Node.js gets
+// the DNS-pinned build, every other runtime the one without Node built-ins.
+const { execFileSync, spawnSync } = await import("node:child_process");
+const { default: dns } = await import("node:dns/promises");
+const { syncBuiltinESMExports } = await import("node:module");
+const { createServer } = await import("node:http");
+
+const root = new URL("..", import.meta.url);
+const packageEntries = ["linkpeek", "linkpeek/links"];
+function resolveEntries(...conditions) {
+	const code = `const { createRequire } = await import("node:module");
+		const require = createRequire(process.cwd() + "/");
+		const file = (path) => path.replace(/^.*[\\/]dist[\\/]/, "");
+		console.log(${JSON.stringify(packageEntries)}
+			.flatMap((id) => [import.meta.resolve(id), require.resolve(id)])
+			.map(file).join(" "));`;
+	return execFileSync(
+		process.execPath,
+		[
+			...conditions.map((name) => `--conditions=${name}`),
+			"--input-type=module",
+			"-e",
+			code,
+		],
+		{ cwd: root, encoding: "utf8" },
+	).trim();
+}
+assert.equal(
+	resolveEntries(),
+	"index.node.js index.node.cjs links.node.js links.node.cjs",
+	"Node.js resolves to the DNS-pinned builds",
+);
+// Some bundlers add "node" next to the target runtime, so these must win over it.
+for (const runtime of [
+	"workerd",
+	"edge-light",
+	"worker",
+	"browser",
+	"bun",
+	"deno",
+])
+	assert.equal(
+		resolveEntries(runtime),
+		"index.js index.cjs links.js links.cjs",
+		`${runtime} resolves to the portable builds`,
+	);
+
+let internalRequests = 0;
+const internal = createServer((_request, response) => {
+	internalRequests++;
+	response.setHeader("content-type", "text/html");
+	response.end("<title>Internal</title>");
+});
+await new Promise((resolve) => internal.listen(0, "127.0.0.1", resolve));
+const { port } = internal.address();
+const realLookup = dns.lookup;
+dns.lookup = async () => [{ address: "127.0.0.1", family: 4 }];
+syncBuiltinESMExports();
+try {
+	const target = `http://public.example:${port}/`;
+	for (const [format, load] of [
+		["ESM", (id) => import(id)],
+		["CommonJS", async (id) => require(id)],
+	]) {
+		const main = await load("linkpeek");
+		const links = await load("linkpeek/links");
+		const portable = await load(
+			format === "ESM" ? "../dist/index.js" : "../dist/index.cjs",
+		);
+		assert.deepEqual(
+			Object.keys(main).sort(),
+			Object.keys(portable).sort(),
+			`${format} linkpeek has the same exports on every runtime`,
+		);
+		assert.equal(main.LinkpeekError, portable.LinkpeekError);
+
+		await assert.rejects(
+			() => main.preview(target),
+			(error) =>
+				error instanceof main.LinkpeekError &&
+				error.code === "PRIVATE_NETWORK_BLOCKED",
+			`${format} linkpeek refuses a public name with a private address`,
+		);
+		const { links: checked } = await links.checkLinks([target]);
+		assert.equal(
+			checked[0].errorCode,
+			"PRIVATE_NETWORK_BLOCKED",
+			`${format} linkpeek/links refuses it too`,
+		);
+		assert.equal(internalRequests, 0, `${format} opened no connection`);
+
+		// The documented ways out keep working.
+		const opened = await main.preview(target, { allowPrivateIPs: true });
+		assert.equal(opened.title, "Internal", `${format} allowPrivateIPs`);
+		internalRequests = 0;
+		const platformFetch = async () =>
+			new Response("<title>Platform</title>", {
+				headers: { "content-type": "text/html" },
+			});
+		const own = await main.preview(target, { fetch: platformFetch });
+		assert.equal(own.title, "Platform", `${format} own fetch`);
+	}
+} finally {
+	dns.lookup = realLookup;
+	syncBuiltinESMExports();
+	internal.closeAllConnections();
+	internal.close();
+}
+
 // htmlparser2 is ESM-only. CommonJS consumers that can't load ESM through
 // require() (Jest, older bundlers) break if a .cjs file requires it, so the
 // CommonJS builds must only require Node built-ins and their sibling files.
@@ -128,7 +237,6 @@ for (const file of readdirSync(distDir).filter((f) => f.endsWith(".cjs"))) {
 }
 
 // The `linkpeek` bin runs from the built file, not from src/.
-const { execFileSync, spawnSync } = await import("node:child_process");
 const { fileURLToPath } = await import("node:url");
 const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 const pkg = JSON.parse(

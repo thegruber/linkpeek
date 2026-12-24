@@ -159,13 +159,9 @@ A preview endpoint fetches whatever URL a user sends it. Without checks, someone
 - internal names like `localhost`, `*.internal` and `*.local`;
 - URLs with credentials in them, and credential headers you might pass by mistake.
 
-On Node.js, import `preview` from `linkpeek/node` to pin every hop's socket to its validated DNS answer automatically (closing the DNS-rebinding window, with no extra dependencies):
+On Node.js, linkpeek also resolves the hostname of every hop, refuses private answers and connects only to the address it checked. That closes the DNS-rebinding window with no extra dependencies. The `linkpeek` and `linkpeek/links` imports do this since 4.0; in 3.x, import from `linkpeek/node`.
 
-```typescript
-import { preview } from "linkpeek/node";
-
-const card = await preview(url);
-```
+Because of that, a proxy or mock set on the global `fetch` has no effect on Node.js. Pass it yourself with `preview(url, { fetch })`; the platform then resolves the hostname, without the DNS check.
 
 For custom DNS resolvers or tests, `createPinnedFetch()` from `linkpeek/node` returns the underlying pinned `fetch` function (`preview(url, { fetch: createPinnedFetch() })`). If you bring your own `fetch` or are on a runtime without `node:http`, you can also pass `resolveHost` to check each hop's DNS answers (narrowing rebinding, though `fetch` still resolves the name again):
 
@@ -199,7 +195,7 @@ Fetches the URL and returns `Promise<PreviewResult>`.
 | `allowPrivateIPs` | `boolean` | `false` | Allow private/internal IP targets |
 | `resolveHost` | `(hostname) => Promise<string[]>` | none | Opt-in DNS check on the first request and every redirect hop; any private answer throws `PRIVATE_NETWORK_BLOCKED`, a lookup error or empty answer throws `FETCH_FAILED` (a `LinkpeekError`, resolver error in `cause`) |
 | `signal` | `AbortSignal` | none | Cancel the request from the caller side |
-| `fetch` | `typeof fetch` | `globalThis.fetch` | Custom fetch implementation. It must honor manual redirects and the supplied abort signal; a `response.url` it reports is validated too |
+| `fetch` | `typeof fetch` | DNS-pinned on Node.js, `globalThis.fetch` elsewhere | Custom fetch implementation. It must honor manual redirects and the supplied abort signal; a `response.url` it reports is validated too |
 | `followMetaRefresh` | `boolean` | `false` | Follow one `<head>` `<meta http-equiv="refresh">` redirect with a delay of 10s or less |
 | `includeBodyContent` | `boolean` | `false` | Continue scanning `<body>` for JSON-LD and image fallbacks |
 
@@ -260,7 +256,7 @@ parseHTML("<title>Hello</title>", "https://example.com").title; // "Hello"
 - **Honest verdicts:** Separates `"dead"` (`404`, `410`, DNS `ENOTFOUND`) from `"unverifiable"` (`403` WAFs, `429`, `5xx`, timeouts, generic app shells such as Medium's for a made-up post, and a real Reddit or X id under another subreddit or author).
 
 ```typescript
-import { checkLinksStream } from "linkpeek/node"; // DNS-pinned on Node.js; use "linkpeek/links" on edge
+import { checkLinksStream } from "linkpeek/links"; // DNS-pinned on Node.js since 4.0
 import { rewriteLinks } from "linkpeek/links";
 
 const checked = checkLinksStream(llmStream, {

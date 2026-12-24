@@ -15,6 +15,11 @@ if (!("Bun" in globalThis)) {
 	throw new Error("bun-smoke must run under the Bun runtime");
 }
 
+// Bun also reads the "node" condition; it must get the portable build.
+if (!import.meta.resolve("linkpeek").endsWith("/dist/index.js")) {
+	throw new Error(`Bun loads ${import.meta.resolve("linkpeek")}`);
+}
+
 const result = parseHTML(
 	'<html><head><title>Test</title><meta property="og:title" content="OG Title"></head></html>',
 	"https://example.com",

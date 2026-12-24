@@ -7,10 +7,24 @@
 		".": {
 			"import": {
 				"types": "./dist/index.d.ts",
+				"workerd": "./dist/index.js",
+				"edge-light": "./dist/index.js",
+				"worker": "./dist/index.js",
+				"browser": "./dist/index.js",
+				"bun": "./dist/index.js",
+				"deno": "./dist/index.js",
+				"node": "./dist/index.node.js",
 				"default": "./dist/index.js"
 			},
 			"require": {
 				"types": "./dist/index.d.cts",
+				"workerd": "./dist/index.cjs",
+				"edge-light": "./dist/index.cjs",
+				"worker": "./dist/index.cjs",
+				"browser": "./dist/index.cjs",
+				"bun": "./dist/index.cjs",
+				"deno": "./dist/index.cjs",
+				"node": "./dist/index.node.cjs",
 				"default": "./dist/index.cjs"
 			}
 		},
@@ -27,10 +41,24 @@
 		"./links": {
 			"import": {
 				"types": "./dist/links.d.ts",
+				"workerd": "./dist/links.js",
+				"edge-light": "./dist/links.js",
+				"worker": "./dist/links.js",
+				"browser": "./dist/links.js",
+				"bun": "./dist/links.js",
+				"deno": "./dist/links.js",
+				"node": "./dist/links.node.js",
 				"default": "./dist/links.js"
 			},
 			"require": {
 				"types": "./dist/links.d.cts",
+				"workerd": "./dist/links.cjs",
+				"edge-light": "./dist/links.cjs",
+				"worker": "./dist/links.cjs",
+				"browser": "./dist/links.cjs",
+				"bun": "./dist/links.cjs",
+				"deno": "./dist/links.cjs",
+				"node": "./dist/links.node.cjs",
 				"default": "./dist/links.cjs"
 			}
 		},
