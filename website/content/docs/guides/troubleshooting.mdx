@@ -20,6 +20,8 @@ const title = result.title ?? result.siteName;
 
 Quality mode still doesn't run JavaScript. If the HTML the server sends has no metadata at all, you need a browser-rendering service or the provider's API. If you already have the HTML, [`parseHTML()`](/guides/open-graph-parser/) lets you test parsing on its own, without fetching.
 
+Did you set `userAgent` to a browser string? Try without it first. Many sites send preview tags only to crawlers they know, or put them much later in the page for browsers. In a test on 24 December 2026, YouTube, Spotify, TikTok and X returned a title and an image to the default `Twitterbot/1.0`, but no image to a Safari user agent.
+
 ## HTTP errors and bot blocks [#http]
 
 An HTML response with a 403, 404 or 500 status can still produce metadata. `preview()` resolves with that status; an HTTP error alone does not throw. Check `statusCode` before caching a preview.

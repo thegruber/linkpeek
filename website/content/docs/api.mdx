@@ -30,7 +30,7 @@ if (result.statusCode < 400) {
 | --- | --- | --- | --- |
 | `timeout` | `number` | `8000` | Deadline in milliseconds for the whole call (redirects, body read and any meta-refresh hop), from 0 to 2,147,483,647. Throws `LinkpeekError` code `TIMEOUT` when elapsed; invalid values throw `INVALID_OPTIONS` |
 | `maxBytes` | `number` | `30_000` | Maximum decoded response-body bytes to retain. `result.truncated` reports when the limit cut the head (or the document, with `includeBodyContent`) |
-| `userAgent` | `string` | `"Twitterbot/1.0"` | User-Agent sent with requests |
+| `userAgent` | `string` | `"Twitterbot/1.0"` | User-Agent sent with requests. A browser string often [returns less](/guides/troubleshooting/#missing) |
 | `followRedirects` | `boolean` | `true` | Follow HTTP redirects after validating each target |
 | `maxRedirects` | `number` | `10` | Maximum redirects per call, HTTP and meta refresh combined. Must be a non-negative integer; invalid values throw `INVALID_OPTIONS` |
 | `headers` | `Record<string, string>` | `{}` | Extra non-sensitive request headers. Common credential-bearing headers are rejected; custom headers are not forwarded on cross-origin redirects |
