@@ -58,7 +58,7 @@ const safety = [
 	"Every redirect is checked before linkpeek follows it.",
 	"URLs that point at private, loopback or cloud-metadata IPs, like 169.254.169.254, are refused by default.",
 	"On Node.js, linkpeek connects only to the DNS answer it checked, so a hostname can't switch to a private address in between.",
-	"It keeps at most 30 kB, so a huge response can't exhaust memory.",
+	"It stops after 30 kB, or 1 MB if the title comes late, so a huge response can't exhaust memory.",
 	"Credential headers are refused, and custom headers are dropped on cross-origin redirects.",
 ];
 
@@ -75,7 +75,7 @@ const runtimes = [
 const reading = [
 	"It requests the page and parses the response while it streams in.",
 	"It collects the title, description, image and favicon tags.",
-	"At the end of the head, or after 30 kB, it cancels the download.",
+	"At the end of the head, or after 30 kB with a title, it cancels the download.",
 ];
 
 // What checkLinks() answers for each link. The ones marked `fails` make

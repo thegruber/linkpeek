@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LinkpeekError } from "../src/errors.js";
 import { fetchUrl } from "../src/fetch.js";
+import { extractMetaRefreshUrl, parseHTML } from "../src/parse.js";
 
 const encoder = new TextEncoder();
 
@@ -1207,12 +1208,163 @@ describe("fetch hardening", () => {
 		const page = `<html><head><style>${"a{}".repeat(20_000)}</style><meta property="og:title" content="late"></head><body></body></html>`;
 		const cut = await fetchUrl("https://example.com", {
 			fetch: async () => htmlResponse([page]),
+			maxBytes: 30_000,
 		});
 		expect(cut.truncated).toBe(true);
 		const whole = await fetchUrl("https://example.com", {
 			fetch: async () => htmlResponse(["<head><title>x</title></head><body>"]),
 		});
 		expect(whole.truncated).toBe(false);
+	});
+});
+
+describe("titles far down the head", () => {
+	const TAGS =
+		'<title>Late</title><meta property="og:image" content="/late.jpg">';
+	/** A page of `before` bytes of inline script, then `rest`, in 16 kB chunks. */
+	function latePage(before: number, rest: string) {
+		const start = "<html><head><script>";
+		const end = "</script>";
+		const page = `${start}${"x".repeat(before - start.length - end.length)}${end}${rest}`;
+		const bytes = encoder.encode(page);
+		const state = { sent: 0, canceled: false };
+		const fetch = async () =>
+			new Response(
+				new ReadableStream<Uint8Array>(
+					{
+						pull(controller) {
+							if (state.sent >= bytes.length) return controller.close();
+							const chunk = bytes.slice(state.sent, state.sent + 16_384);
+							state.sent += chunk.length;
+							controller.enqueue(chunk);
+						},
+						cancel() {
+							state.canceled = true;
+						},
+					},
+					{ highWaterMark: 0 },
+				),
+				{ headers: { "content-type": "text/html" } },
+			);
+		return { fetch, state };
+	}
+
+	it("reads past 30 kB by default until the head with the title ends", async () => {
+		const { fetch, state } = latePage(
+			830_000,
+			`${TAGS}</head><body>${"b".repeat(500_000)}`,
+		);
+		const result = await fetchUrl("https://example.com", { fetch });
+		expect(result.html).toContain(TAGS);
+		expect(result.truncated).toBe(false);
+		expect(state.canceled).toBe(true);
+		expect(state.sent).toBeLessThan(870_000);
+	});
+
+	it("reads on when the title comes just before the limit", async () => {
+		const { fetch } = latePage(29_970, `${TAGS}</head><body>`);
+		const result = await fetchUrl("https://example.com", { fetch });
+		expect(result.html).toContain(TAGS);
+		expect(result.truncated).toBe(false);
+	});
+
+	it("stops soon after a late title when the head goes on", async () => {
+		const { fetch, state } = latePage(
+			200_000,
+			`${TAGS}<style>${"s".repeat(2_000_000)}</style></head>`,
+		);
+		const result = await fetchUrl("https://example.com", { fetch });
+		expect(result.html).toContain(TAGS);
+		expect(result.truncated).toBe(true);
+		expect(state.sent).toBeLessThan(250_000);
+	});
+
+	it("gives up after 1 MB without a title", async () => {
+		const { fetch } = latePage(1_500_000, `${TAGS}</head>`);
+		const result = await fetchUrl("https://example.com", { fetch });
+		expect(result.html).toHaveLength(1_000_000);
+		expect(result.truncated).toBe(true);
+	});
+
+	it("still stops at 30 kB when the title came early", async () => {
+		const page = `<head><title>Early</title><style>${"s".repeat(100_000)}</style></head>`;
+		const result = await fetchUrl("https://example.com", {
+			fetch: async () => htmlResponse([page]),
+		});
+		expect(result.html).toHaveLength(30_000);
+		expect(result.truncated).toBe(true);
+	});
+
+	it("does not report a cut when the body is exactly 30 kB long", async () => {
+		const start = "<head><title>Early</title><style>";
+		const result = await fetchUrl("https://example.com", {
+			fetch: async () =>
+				htmlResponse([start + "s".repeat(30_000 - start.length)]),
+		});
+		expect(result.html).toHaveLength(30_000);
+		expect(result.truncated).toBe(false);
+	});
+
+	it("keeps an explicit maxBytes as a hard limit", async () => {
+		const { fetch } = latePage(60_000, `${TAGS}</head>`);
+		const result = await fetchUrl("https://example.com", {
+			fetch,
+			maxBytes: 30_000,
+		});
+		expect(result.html).toHaveLength(30_000);
+		expect(result.truncated).toBe(true);
+	});
+
+	it.each(["<svg>", "<svg><g>", "<head>", "<template>"])(
+		"stops at a head of endlessly nested %s",
+		async (tag) => {
+			const page = `<head>${tag.repeat(1_000_000 / tag.length)}`;
+			const start = performance.now();
+			const result = await fetchUrl("https://example.com", {
+				fetch: async () => htmlResponse(page.match(/.{1,16384}/g) ?? []),
+			});
+			parseHTML(result.html, "https://example.com");
+			extractMetaRefreshUrl(result.html, "https://example.com");
+			expect(result.html.length).toBeLessThan(60_000);
+			expect(performance.now() - start).toBeLessThan(1000);
+		},
+	);
+
+	function stallingPage(init?: RequestInit) {
+		return new Response(
+			new ReadableStream<Uint8Array>({
+				start(controller) {
+					controller.enqueue(
+						encoder.encode(`<head><script>${"x".repeat(40_000)}`),
+					);
+					init?.signal?.addEventListener("abort", () =>
+						controller.error(init.signal?.reason),
+					);
+				},
+			}),
+			{ headers: { "content-type": "text/html" } },
+		);
+	}
+
+	it("returns what it has when the body stalls past 30 kB", async () => {
+		const result = await fetchUrl("https://example.com", {
+			fetch: async (_url, init) => stallingPage(init),
+			timeout: 100,
+		});
+		expect(result.html.length).toBeGreaterThanOrEqual(30_000);
+		expect(result.truncated).toBe(true);
+	});
+
+	it("still rejects when the caller aborts past 30 kB", async () => {
+		const controller = new AbortController();
+		const reason = new Error("caller stop");
+		setTimeout(() => controller.abort(reason), 50);
+		await expect(
+			fetchUrl("https://example.com", {
+				fetch: async (_url, init) => stallingPage(init),
+				signal: controller.signal,
+			}),
+		).rejects.toBe(reason);
 	});
 });
 

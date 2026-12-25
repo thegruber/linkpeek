@@ -39,7 +39,7 @@ result.favicon;      // "https://github.githubassets.com/favicons/favicon.svg"
 
 A field the page doesn't have is `null`. You need Node.js 22.12 or newer. On Deno, run `deno add jsr:@thegruber/linkpeek`.
 
-<p align="center"><a href="https://linkpeek.js.org/"><img src="https://raw.githubusercontent.com/thegruber/linkpeek/main/assets/brand/readme-hero.png" alt="Calling preview(url) in TypeScript returns a typed result and a link preview card; measured 4.9 times faster than the next package on a 500 kB page, a 5.1 times smaller install, no runtime dependencies, and at most 30 kB kept by default (speed measured 8 December 2026, install size 24 December 2026)." width="800"></a></p>
+<p align="center"><a href="https://linkpeek.js.org/"><img src="https://raw.githubusercontent.com/thegruber/linkpeek/main/assets/brand/readme-hero.png" alt="Calling preview(url) in TypeScript returns a typed result and a link preview card; measured 4.9 times faster than the next package on a 500 kB page, a 5.1 times smaller install, no runtime dependencies, and a normal read limit of 30 kB (speed measured 8 December 2026, install size 24 December 2026)." width="800"></a></p>
 
 ## Use it on a server
 
@@ -114,7 +114,9 @@ npx linkpeek check README.md docs/*.md                # check every link in your
 
 ## Options
 
-The default reads at most 30 kB and only the `<head>`. Some pages keep their JSON-LD or their only image in the body, or send you through a `<meta refresh>` first. `presets.quality` handles those and reads up to 200 kB:
+The default reads only the `<head>` and stops after 30 kB. If no title came by then, it reads on, up to 1 MB: YouTube, for example, sends browsers 830 kB of scripts first. Set `maxBytes` for a hard limit.
+
+Some pages keep their JSON-LD or their only image in the body, or send you through a `<meta refresh>` first. `presets.quality` handles those and reads up to 200 kB:
 
 ```typescript
 import { preview, presets } from "linkpeek";

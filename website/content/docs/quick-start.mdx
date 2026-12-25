@@ -74,7 +74,7 @@ Use `parseHTML(html, baseUrl)` when you already have the HTML. It's synchronous 
 
 ## Presets [#presets]
 
-The default (fast) preset reads the document head and keeps at most 30,000 decoded response-body bytes. The quality preset allows 200,000 bytes, looks in the body for JSON-LD and image fallbacks, and can follow one validated meta refresh.
+By default linkpeek reads the document head and stops after 30,000 decoded response-body bytes. Only if no title came by then does it read on, up to 1 MB. The quality preset allows 200,000 bytes, looks in the body for JSON-LD and image fallbacks, and can follow one validated meta refresh.
 
 ```ts
 import { preview, presets } from "linkpeek";

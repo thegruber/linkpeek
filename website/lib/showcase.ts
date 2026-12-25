@@ -38,7 +38,7 @@ export interface ShowcaseCard {
 	truncated: boolean;
 }
 
-/** The default `maxBytes`: the most linkpeek keeps of a response. */
+/** The normal read limit, set as a hard one so `readBytes` is exact. */
 const LIMIT = 30_000;
 
 let cached: Promise<ShowcaseCard[]> | undefined;
@@ -56,7 +56,10 @@ export function showcase(): Promise<ShowcaseCard[]> {
 	cached ??= Promise.all(
 		SITES.map(async (url): Promise<ShowcaseCard | null> => {
 			try {
-				const result = await preview(url, { timeout: 6000 });
+				const result = await preview(url, {
+					timeout: 6000,
+					maxBytes: LIMIT,
+				});
 				if (!result.title || !result.image || result.statusCode >= 400) {
 					return null;
 				}

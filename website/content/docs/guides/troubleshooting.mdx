@@ -9,7 +9,7 @@ Start with the response status and the HTML the server actually returns. A page 
 
 ## Missing title or image [#missing]
 
-Missing metadata is returned as `null`. The fast preset reads up to 30,000 decoded bytes and stops after the head. If `result.truncated` is `true`, the head was longer than that (large inline CSS or scripts) and later tags were not read: raise `maxBytes`. If metadata lives in body JSON-LD, try `presets.quality`, which allows 200,000 bytes and body fallbacks.
+Missing metadata is returned as `null`. By default linkpeek stops after the head or after 30,000 decoded bytes, and reads on up to 1 MB only while there is no title. If `result.truncated` is `true`, the head was longer (large inline CSS or scripts) and later tags were not read: set a higher `maxBytes`. With `presets.quality` or your own `maxBytes`, the limit is hard, so a YouTube page requested with a browser user agent needs `maxBytes: 1_000_000`. If metadata lives in body JSON-LD, try `presets.quality`, which allows 200,000 bytes and body fallbacks.
 
 ```ts
 import { preview, presets } from "linkpeek";

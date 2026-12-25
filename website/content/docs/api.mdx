@@ -29,7 +29,7 @@ if (result.statusCode < 400) {
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `timeout` | `number` | `8000` | Deadline in milliseconds for the whole call (redirects, body read and any meta-refresh hop), from 0 to 2,147,483,647. Throws `LinkpeekError` code `TIMEOUT` when elapsed; invalid values throw `INVALID_OPTIONS` |
-| `maxBytes` | `number` | `30_000` | Maximum decoded response-body bytes to retain. `result.truncated` reports when the limit cut the head (or the document, with `includeBodyContent`) |
+| `maxBytes` | `number` | `30_000` | Maximum decoded response-body bytes to retain. If you leave it out and the head has no title after 30,000 bytes, linkpeek reads on until shortly after the title, up to 1,000,000 bytes. A value you set is a hard limit. `result.truncated` reports when the limit cut the head (or the document, with `includeBodyContent`) |
 | `userAgent` | `string` | `"Twitterbot/1.0"` | User-Agent sent with requests. A browser string often [returns less](/guides/troubleshooting/#missing) |
 | `followRedirects` | `boolean` | `true` | Follow HTTP redirects after validating each target |
 | `maxRedirects` | `number` | `10` | Maximum redirects per call, HTTP and meta refresh combined. Must be a non-negative integer; invalid values throw `INVALID_OPTIONS` |
@@ -58,6 +58,7 @@ Extracted resource URLs are resolved against the document base and limited to HT
 | `imageAlt` | `string \| null` | Image alt text |
 | `imageWidth` | `number \| null` | `og:image:width`, or the body `<img>` `width` when that image is used |
 | `imageHeight` | `number \| null` | `og:image:height`, or the body `<img>` `height` when that image is used |
+| `imageType` | `string \| null` | `og:image:type` MIME type as the page states it, or the content type when the URL is an image |
 | `siteName` | `string` | `og:site_name` -\> JSON-LD publisher -\> JSON-LD `WebSite` name -\> hostname |
 | `favicon` | `string \| null` | Declared favicon, or the origin’s /favicon.ico as a fallback guess |
 | `mediaType` | `string` | `og:type`, defaults to `"website"` |
@@ -78,7 +79,7 @@ Extracted resource URLs are resolved against the document base and limited to HT
 | `themeColor` | `string \| null` | Theme color |
 | `oEmbedUrl` | `string \| null` | Discovered oEmbed endpoint URL. Not fetched |
 | `markdownUrl` | `string \| null` | Discovered Markdown alternate URL from `<link rel="alternate" type="text/markdown">` or an HTTP `Link` response header. Not fetched |
-| `truncated` | `boolean` | `maxBytes` cut the response before the end of `<head>` (or of the document with `includeBodyContent`), or the body was exactly `maxBytes` long and its end had not arrived yet; raise `maxBytes` to read later tags. `parseHTML()` returns `false` |
+| `truncated` | `boolean` | The byte limit cut the response before the end of `<head>` (or of the document with `includeBodyContent`), or the body was exactly `maxBytes` long and its end had not arrived yet; raise `maxBytes` to read later tags. `parseHTML()` returns `false` |
 
 ## Parse existing HTML [#parse]
 
@@ -115,7 +116,7 @@ Use `code`, never message matching, for program flow. A caller abort rethrows th
 
 ## Presets [#presets]
 
-`presets.fast` is the default: `maxBytes: 30_000`, `includeBodyContent: false`, `followMetaRefresh: false`. `presets.quality` uses `maxBytes: 200_000` and enables both flags. Spread a preset to override individual options.
+`presets.fast` is the default with a hard limit: `maxBytes: 30_000`, `includeBodyContent: false`, `followMetaRefresh: false`. It does not read on for a late title. `presets.quality` uses `maxBytes: 200_000` and enables both flags. Spread a preset to override individual options.
 
 ```ts
 import { preview, presets } from "linkpeek";

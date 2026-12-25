@@ -81,7 +81,7 @@ const card = {
 
 - Discovered oEmbed endpoints are returned in `oEmbedUrl` but are not fetched.
 
-- The default preset scans the head with a 30 kB ceiling. Use `presets.quality` when body JSON-LD or body-image fallback is worth more work.
+- By default linkpeek scans the head up to 30 kB, and up to 1 MB while there is no title. Use `presets.quality` when body JSON-LD or body-image fallback is worth more work.
 
 - Keep preview fetching on the server. Browsers block cross-site reads (CORS), and outbound requests to untrusted URLs belong in code you control.
 

@@ -217,7 +217,7 @@ export function tiles(): Tile[] {
 			figure: 30,
 			decimals: 0,
 			suffix: " kB",
-			label: "The most it reads of a page by default",
+			label: "Normal read limit per page",
 			href: "/api/#presets",
 			bars: [
 				{ name: "read", value: 30_000, label: "30 kB" },

@@ -11,7 +11,7 @@ import type { PreviewOptions, PreviewResult } from "./types.js";
 /** Pre-built option presets. Presets are plain objects — spread and override any field. */
 export const presets: {
 	/**
-	 * Maximum speed — default behavior.
+	 * Maximum speed — the default behavior with a hard limit.
 	 * 30KB limit, no body scan, no meta-refresh.
 	 */
 	readonly fast: {
@@ -30,7 +30,7 @@ export const presets: {
 	};
 } = {
 	/**
-	 * Maximum speed — default behavior.
+	 * Maximum speed — the default behavior with a hard limit.
 	 * 30KB limit, no body scan, no meta-refresh.
 	 */
 	fast: {
@@ -120,6 +120,7 @@ function mediaResult({
 	if (mediaTypeHeader.startsWith("image/")) {
 		result.image = finalUrl;
 		result.imageSource = "response";
+		result.imageType = mediaTypeHeader;
 	}
 	if (mediaTypeHeader.startsWith("video/")) {
 		result.video = finalUrl;
@@ -145,6 +146,7 @@ function emptyResult(
 		imageAlt: null,
 		imageWidth: null,
 		imageHeight: null,
+		imageType: null,
 		siteName,
 		favicon: null,
 		mediaType: "website",

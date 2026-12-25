@@ -1227,6 +1227,7 @@ describe("sanitizeForAgent()", () => {
 				imageAlt: null,
 				imageWidth: null,
 				imageHeight: null,
+				imageType: null,
 				siteName: "\u200B\u0007",
 				favicon: "https://example.com/favicon.ico",
 				mediaType: "article",

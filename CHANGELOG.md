@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## 4.2.0 - 2026-12-25
+
+### Added
+- `imageType` result field: the `og:image:type` MIME type as the page states it (for example `image/png`), or the content type when the URL itself is an image.
+
+### Changed
+- If the head has no title within the default 30 kB, linkpeek now reads on until shortly after the title, up to 1 MB. Before, such pages gave neither title nor image: YouTube, for example, puts about 830 kB of scripts before the title when you set a browser user agent. Pages with an early title are read as before.
+  - A `maxBytes` you set stays a hard limit, and so do both presets. To keep the old behavior, pass `maxBytes: 30_000` or `presets.fast`. `checkLinks()` keeps its limit of 30 kB per link.
+
+### Security
+- Parsing stops when a page has more than 2,000 open elements. Endlessly nested tags took time that grew with the square of the page size, about 0.4 seconds for a 200 kB page with `presets.quality` and several seconds with a larger `maxBytes`.
+
 ## 4.1.1 - 2026-12-25
 
 ### Changed

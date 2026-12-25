@@ -16,7 +16,7 @@ export function GET() {
 
 > ${home.description}
 
-Install with \`npm install linkpeek\` (Deno: \`deno add jsr:@thegruber/linkpeek\`). Requires Node.js 22.12+; CI also covers Bun and Deno. Use \`preview()\` on the server to fetch a URL or \`parseHTML()\` with HTML already available. Default fetching retains up to 30,000 decoded bytes and stops after the head; the quality preset allows 200,000 bytes and body fallbacks.
+Install with \`npm install linkpeek\` (Deno: \`deno add jsr:@thegruber/linkpeek\`). Requires Node.js 22.12+; CI also covers Bun and Deno. Use \`preview()\` on the server to fetch a URL or \`parseHTML()\` with HTML already available. Default fetching stops after the head or after 30,000 decoded bytes, and reads on up to 1 MB only while there is no title; a \`maxBytes\` you set is a hard limit; the quality preset allows 200,000 bytes and body fallbacks.
 
 Entry points: \`linkpeek\` (\`preview\`, \`parseHTML\`, \`presets\`, \`validateUrl\`, \`isPrivateHost\`, \`LinkpeekError\`) previews links. \`linkpeek/links\` exports \`checkLinks\`, \`checkLinksStream\`, \`extractLinks\`, \`rewriteLinks\` and \`sanitizeForAgent\` and checks the links in LLM output or docs. Both run on any runtime with fetch, and on Node.js both pin every hop's socket to its validated DNS answer (since 4.0). \`linkpeek/node\` is only needed for \`createPinnedFetch\`. CLI: \`npx linkpeek <url>\` prints preview metadata as JSON, and \`npx linkpeek check README.md\` checks every link in a file.
 
