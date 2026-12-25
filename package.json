@@ -1,6 +1,6 @@
 {
 	"name": "linkpeek",
-	"version": "4.1.1",
+	"version": "4.2.0",
 	"description": "URL preview and link preview library. Open Graph scraper to unfurl URL metadata in TypeScript. SSRF-safe, no dependencies, also checks links.",
 	"type": "module",
 	"exports": {
