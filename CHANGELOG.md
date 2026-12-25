@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## 4.1.1 - 2026-12-24
+## 4.1.1 - 2026-12-25
 
 ### Changed
 - The README is shorter. The full option and result tables are in the [API reference](https://linkpeek.js.org/api/).
