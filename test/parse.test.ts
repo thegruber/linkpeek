@@ -495,6 +495,47 @@ describe("implicit body detection", () => {
 		expect(result.imageHeight).toBeNull();
 	});
 
+	it.each([
+		[
+			"of the chosen og:image",
+			'<meta property="og:image" content="http://example.com/a.gif"><meta property="og:image:type" content="image/gif"><meta property="og:image" content="/b.png"><meta property="og:image:type" content=" image/png ">',
+			"image/png",
+		],
+		[
+			"of a lone og:image:secure_url",
+			'<meta property="og:image:secure_url" content="/i.jpg"><meta property="og:image:type" content="image/jpeg">',
+			"image/jpeg",
+		],
+		[
+			"not of another og:image",
+			'<meta property="og:image" content="/a.jpg"><meta property="og:image" content="/b.png"><meta property="og:image:type" content="image/png">',
+			null,
+		],
+		[
+			"not of an unsafe og:image",
+			'<meta property="og:image" content="javascript:alert(1)"><meta property="og:image:type" content="image/png"><meta name="twitter:image" content="/t.jpg">',
+			null,
+		],
+		["without an image", '<meta property="og:image:type" content="x/y">', null],
+	])("reports imageType %s", (_case, head, expected) => {
+		expect(parseHTML(`<head>${head}</head>`, BASE).imageType).toBe(expected);
+	});
+
+	it("stops scanning a body that nests endlessly", () => {
+		const page = `<head><title>Deep</title></head><body>${"<b>".repeat(600_000)}<img src="/i.jpg">`;
+		const start = performance.now();
+		const result = parseHTML(page, BASE, { includeBodyContent: true });
+		expect(result.title).toBe("Deep");
+		expect(result.image).toBeNull();
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
+	it("reads a body image below a thousand open elements", () => {
+		const page = `<body>${"<b>".repeat(1_000)}<img src="/i.jpg">`;
+		const result = parseHTML(page, BASE, { includeBodyContent: true });
+		expect(result.image).toBe("https://example.com/i.jpg");
+	});
+
 	it("reports no imageSource without an image", () => {
 		const html =
 			'<head><meta property="og:image" content="javascript:alert(1)"></head>';

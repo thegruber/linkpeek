@@ -246,6 +246,7 @@ describe("preview()", () => {
 		expect(result.image).toBe("https://example.com/image.png");
 		expect(result.mediaType).toBe("image");
 		expect(result.imageSource).toBe("response");
+		expect(result.imageType).toBe("image/png");
 	});
 
 	it("reports the content type of a direct video URL", async () => {

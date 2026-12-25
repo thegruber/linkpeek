@@ -30,6 +30,9 @@ const SENSITIVE_REQUEST_HEADERS = new Set([
 const DEFAULT_TIMEOUT = 8000;
 const MAX_TIMEOUT = 2_147_483_647;
 const DEFAULT_MAX_BYTES = 30_000;
+// Where the default limit moves while the head has no title yet. YouTube sends
+// browsers about 830 kB of scripts before it.
+const LATE_TITLE_MAX_BYTES = 1_000_000;
 const DEFAULT_USER_AGENT = "Twitterbot/1.0";
 
 export interface FetchResult {
@@ -135,6 +138,9 @@ export async function fetchUrl(
 		// createFetchContext already validated the starting URL.
 		if (url !== context.startUrl) validateUrl(url, options.allowPrivateIPs);
 		const maxBytes = normalizeMaxBytes(options.maxBytes ?? DEFAULT_MAX_BYTES);
+		// A maxBytes the caller set is a promise, so only the default can grow.
+		const lateTitleMaxBytes =
+			options.maxBytes === undefined ? LATE_TITLE_MAX_BYTES : maxBytes;
 		const userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
 		const fetchImpl = options.fetch ?? fetch;
 		const headers = buildRequestHeaders(userAgent, options.headers);
@@ -212,7 +218,9 @@ export async function fetchUrl(
 				response,
 				currentUrl,
 				maxBytes,
+				lateTitleMaxBytes,
 				options.includeBodyContent !== true,
+				options.signal,
 			);
 		}
 	} catch (err) {
@@ -379,7 +387,9 @@ async function readFetchResponse(
 	response: Response,
 	finalUrl: string,
 	maxBytes: number,
+	lateTitleMaxBytes: number,
 	stopAfterHead: boolean,
+	signal: AbortSignal | undefined,
 ): Promise<FetchResult> {
 	const statusCode = response.status;
 	const contentType = response.headers.get("content-type") || "";
@@ -416,12 +426,27 @@ async function readFetchResponse(
 	const chunks: Uint8Array[] = [];
 	let totalBytes = 0;
 	let hitLimit = false;
+	let limit = maxBytes;
+	let rest: Uint8Array | null = null;
 	const headDetector = stopAfterHead ? createHeadBoundaryDetector() : null;
 	let headDecoder: TextDecoder | null = null;
 	while (true) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		const remaining = maxBytes - totalBytes;
+		let value: Uint8Array | null = rest;
+		rest = null;
+		if (!value) {
+			try {
+				const next = await reader.read();
+				if (next.done) break;
+				value = next.value;
+			} catch (error) {
+				// Reading on for a late title must not cost the result that the
+				// first maxBytes already gave.
+				if (limit === maxBytes || signal?.aborted) throw error;
+				hitLimit = true;
+				break;
+			}
+		}
+		const remaining = limit - totalBytes;
 		const cut = value.length > remaining;
 		const chunk = cut ? value.slice(0, remaining) : value;
 		chunks.push(chunk);
@@ -452,8 +477,22 @@ async function readFetchResponse(
 				headDetector.write(headDecoder.decode(buffered, { stream: true }));
 			}
 			if (headDetector.headClosed) break;
+			if (limit > maxBytes) {
+				if (!headDetector.expectsTitleTags) {
+					hitLimit = true;
+					break;
+				}
+			} else if (
+				totalBytes >= maxBytes &&
+				lateTitleMaxBytes > maxBytes &&
+				headDetector.expectsTitleTags
+			) {
+				limit = lateTitleMaxBytes;
+				if (cut) rest = value.subarray(remaining);
+				continue;
+			}
 		}
-		if (totalBytes >= maxBytes) {
+		if (totalBytes >= limit) {
 			// A body that ends exactly at the limit was not cut: look once, but
 			// only at what has already arrived. Waiting for the network here
 			// would let a server that stalls at the limit time out the request.

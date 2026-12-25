@@ -6,7 +6,11 @@ export interface PreviewOptions {
 	 * (default: 8000)
 	 */
 	timeout?: number;
-	/** Maximum decoded response-body bytes to retain (default: 30_000) */
+	/**
+	 * Maximum decoded response-body bytes to retain. By default 30_000, or up
+	 * to 1_000_000 while the head has no title yet: some pages put more than
+	 * 800 kB of scripts before it. A value you set is a hard limit.
+	 */
 	maxBytes?: number;
 	/** User-Agent header (default: "Twitterbot/1.0") */
 	userAgent?: string;
@@ -98,6 +102,11 @@ export interface PreviewResult {
 	imageWidth: number | null;
 	/** Like `imageWidth`, for og:image:height and the body <img> height attribute */
 	imageHeight: number | null;
+	/**
+	 * og:image:type MIME type as the page states it (e.g. "image/png"), or the
+	 * content type when the URL itself answered with an image
+	 */
+	imageType: string | null;
 	/** og:site_name → JSON-LD publisher → JSON-LD WebSite name → hostname */
 	siteName: string;
 	/** Declared favicon, or the origin's /favicon.ico as a fallback guess */
@@ -142,7 +151,7 @@ export interface PreviewResult {
 	 */
 	markdownUrl: string | null;
 	/**
-	 * True when `maxBytes` cut the response before linkpeek saw everything it
+	 * True when the byte limit cut the response before linkpeek saw everything it
 	 * reads (the end of `<head>`, or the whole document with
 	 * `includeBodyContent`), so later metadata may be missing. Raise `maxBytes`
 	 * to recover it. `parseHTML()` returns false.

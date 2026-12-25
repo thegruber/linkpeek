@@ -41,6 +41,11 @@ const SCALABLE_ICON_RANK = 64;
 // Meta refreshes above this delay are page reloads, not redirects.
 const MAX_META_REFRESH_DELAY_SECONDS = 10;
 
+// htmlparser2 moves its whole stack of open elements for every new one, so
+// parse time grows with the square of the nesting. Real pages stay far below
+// this depth (Chrome stops nesting at 512), hostile ones end here.
+const MAX_OPEN_ELEMENTS = 2_000;
+
 /**
  * Tracks whether a SAX stream is still inside the document head, skipping
  * inert containers. Shared by every head-scoped parser so they agree on where
@@ -49,11 +54,19 @@ const MAX_META_REFRESH_DELAY_SECONDS = 10;
 class HeadScope {
 	/** True once </head>, <body> or flow content has been seen. */
 	headClosed = false;
+	/** True once the document nests too deeply; callers must stop parsing. */
+	tooDeep = false;
 	private inertTag: string | null = null;
 	private nesting = 0;
+	private depth = 0;
 
 	/** Returns true when the tag must be ignored. */
 	open(name: string): boolean {
+		if (++this.depth > MAX_OPEN_ELEMENTS) {
+			this.tooDeep = true;
+			this.headClosed = true;
+			return true;
+		}
 		if (this.inertTag !== null) {
 			// An unclosed head <noscript> must not swallow the whole document.
 			if (name === "body" && this.inertTag !== "template") {
@@ -78,6 +91,7 @@ class HeadScope {
 
 	/** Returns true when the tag must be ignored. */
 	close(name: string): boolean {
+		this.depth--;
 		if (this.inertTag !== null) {
 			if (name === this.inertTag && --this.nesting === 0) this.inertTag = null;
 			return true;
@@ -87,8 +101,16 @@ class HeadScope {
 	}
 }
 
+// Social tags sit next to the title, so this much text after it is enough.
+const TITLE_WINDOW_CHARS = 15_000;
+
 interface HeadBoundaryDetector {
 	readonly headClosed: boolean;
+	/**
+	 * True while the head is open and its title is missing or so close to the
+	 * end of the input that the tags next to it may still follow.
+	 */
+	readonly expectsTitleTags: boolean;
 	write(chunk: string): void;
 }
 
@@ -99,12 +121,22 @@ interface HeadBoundaryDetector {
 export function createHeadBoundaryDetector(): HeadBoundaryDetector {
 	const scope = new HeadScope();
 	let parser: Parser;
+	let length = 0;
+	let titleAt = Number.POSITIVE_INFINITY;
 
 	parser = new Parser(
 		{
-			onopentag(name) {
-				scope.open(name);
+			onopentag(name, attrs) {
+				const ignored = scope.open(name);
 				if (scope.headClosed) parser.pause();
+				else if (
+					!ignored &&
+					titleAt === Number.POSITIVE_INFINITY &&
+					(name === "title" ||
+						(name === "meta" && attrs.property?.toLowerCase() === "og:title"))
+				) {
+					titleAt = parser.startIndex;
+				}
 			},
 			onclosetag(name) {
 				scope.close(name);
@@ -122,8 +154,13 @@ export function createHeadBoundaryDetector(): HeadBoundaryDetector {
 		get headClosed() {
 			return scope.headClosed;
 		},
+		get expectsTitleTags() {
+			return !scope.headClosed && length - titleAt < TITLE_WINDOW_CHARS;
+		},
 		write(chunk) {
-			if (!scope.headClosed) parser.write(chunk);
+			if (scope.headClosed) return;
+			length += chunk.length;
+			parser.write(chunk);
 		},
 	};
 }
@@ -279,7 +316,10 @@ export function parseHTML(
 	parser = new Parser(
 		{
 			onopentag(name, attrs) {
-				if (scope.open(name)) return;
+				if (scope.open(name)) {
+					if (scope.tooDeep) parser.pause();
+					return;
+				}
 				const headClosed = scope.headClosed;
 				if (headClosed && !includeBodyContent) {
 					parser.pause();
@@ -565,6 +605,11 @@ export function parseHTML(
 		getText("content-language") ||
 		(locale ? locale.split("_")[0] : null);
 
+	const imageType = ogImage
+		? selectedImage
+			? cleanText(selectedImage.get("type"))
+			: getText("og:image:type")
+		: null;
 	let imageAlt: string | null = null;
 	if (ogImage) {
 		imageAlt = selectedImage
@@ -595,6 +640,7 @@ export function parseHTML(
 		imageAlt,
 		imageWidth,
 		imageHeight,
+		imageType,
 		siteName,
 		favicon,
 		mediaType,
@@ -849,7 +895,10 @@ export function extractMetaRefreshUrl(
 	parser = new Parser(
 		{
 			onopentag(name, attrs) {
-				if (scope.open(name)) return;
+				if (scope.open(name)) {
+					if (scope.tooDeep) parser.pause();
+					return;
+				}
 				if (scope.headClosed) {
 					parser.pause();
 					return;

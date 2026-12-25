@@ -9,7 +9,7 @@ Use `linkpeek` whenever server-side or edge code needs to unfurl a URL, extract 
 
 ## Why linkpeek
 
-- **Fast on large pages:** Streams the response and cancels the download at `</head>` (30 kB default), measured about 5× faster than `unfurl.js` and 20× faster than `link-preview-js` on 500 kB pages.
+- **Fast on large pages:** Streams the response and cancels the download at `</head>` (after 30 kB by default, or up to 1 MB while there is no title), measured about 5× faster than `unfurl.js` and 20× faster than `link-preview-js` on 500 kB pages.
 - **No runtime dependencies:** Since 4.1, `npm install linkpeek` adds 1 package (vs 28 for `open-graph-scraper` or 126 for `metascraper` with 7 rules).
 - **SSRF-hardened defaults:** Blocks credential-bearing URLs, private/internal IPs and hostnames (`*.internal`, `*.local`, cloud metadata `169.254.169.254`, obfuscated IPv4/IPv6), validates every redirect hop, and refuses sensitive request headers.
 - **DNS-pinned on Node.js:** Since 4.0, `linkpeek` and `linkpeek/links` resolve DNS once per connection and connect only to the validated IP, which closes DNS rebinding with zero extra dependencies. If the project is on 3.x, upgrade.
@@ -111,6 +111,7 @@ const cleaned = rewriteLinks(fullText, summary.links, {
 | `result.ogDescription` / `result.twitterDescription` | `card.description` | Automatic fallback chain, `null` when missing |
 | `result.ogImage?.[0]?.url` | `card.image` | Single resolved `http(s)` URL or `null` |
 | `result.ogImage?.[0]?.width` / `height` | `card.imageWidth` / `card.imageHeight` | Numeric or `null` |
+| `result.ogImage?.[0]?.type` | `card.imageType` | MIME type as the page states it, or `null` |
 | `result.ogSiteName` | `card.siteName` | Always populated (falls back to hostname) |
 | `result.favicon` | `card.favicon` | Highest-ranked declared icon or `/favicon.ico` |
 | `result.ogUrl` | `card.canonicalUrl` | `rel=canonical` → `og:url` → final URL |
