@@ -13,7 +13,7 @@
 		"fumadocs-core": "^17.0.2",
 		"fumadocs-mdx": "16.1.6",
 		"fumadocs-ui": "^17.0.2",
-		"linkpeek": "^3.6.7",
+		"linkpeek": "^4.2.0",
 		"lucide-react": "1.94.0",
 		"motion": "^15.0.3",
 		"next": "16.5.3",
