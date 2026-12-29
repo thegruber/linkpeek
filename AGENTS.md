@@ -13,12 +13,14 @@ Install with `npm ci`. Use `npm run quality` for the full gate. See `package.jso
 - `src/errors.ts`: `LinkpeekError` with machine-readable `code` values
 - `src/resolve.ts`: safe URL resolution helpers
 - `src/parse.ts`: SAX parser using `htmlparser2` (entities are decoded exactly once, by htmlparser2; never re-decode its output)
-- `src/fetch.ts`: streaming fetch, byte limit, redirect validation, SSRF host checks, charset detection
+- `src/validate.ts`: URL validation and private-host (SSRF) checks
+- `src/fetch.ts`: streaming fetch, byte limit, validation of every redirect, charset detection
 - `src/links.ts`: link extraction and checks (`linkpeek/links`)
 - `src/lookups.ts`: opt-in Internet Archive and domain registry lookups for `checkLinks()`; the only code that sends data to third parties, so it stays off by default
 - `src/index.ts`: public API (`preview`, `parseHTML`, `presets`, `validateUrl`, `isPrivateHost`, `LinkpeekError`)
 - `src/node.ts`: DNS-pinned `preview`, `checkLinks`, `checkLinksStream` and `createPinnedFetch` (`linkpeek/node`)
 - `src/index.node.ts`, `src/links.node.ts`: what `linkpeek` and `linkpeek/links` load on Node.js, through the `node` condition in `package.json`. The edge, browser, Bun and Deno conditions come first so bundlers that also set `node` keep the portable build.
+- `src/cli.ts`, `src/bin.ts`: the `linkpeek` command
 
 ## Agent skills
 - The only skill this repository publishes is `skills/linkpeek/SKILL.md` (it ships in the npm package). Keep third-party skills (UI, animation, design) out of git: `.agents/skills/` and `.claude/` are ignored, because agentskill.sh and `npx skills add thegruber/linkpeek` list every `SKILL.md` in the repository under linkpeek. To get the docs site's UI and animation skills back in a fresh checkout, run `git archive v3.5.1 .agents/skills .claude/skills | tar -x` (the files land untracked and ignored).
@@ -58,14 +60,14 @@ Install with `npm ci`. Use `npm run quality` for the full gate. See `package.jso
 - Fixture and mock tests are the default; keep them deterministic and fast.
 - Live URL tests must remain opt-in behind `LINKPEEK_LIVE_TESTS=1`.
 - Add tests before behavior changes. For parser/fetch/security changes, first verify the new test fails, then implement.
-- Run `npm run test` before handing off. For release-facing changes also run `npm run build`, `npm run package:check`, and `npm audit`.
-- Benchmark claims must be generated from `npm run benchmark`, `npm run benchmark:network` or documented npm registry commands. Do not invent performance or competitor numbers.
+- Run `npm run quality` before a pull request.
+- Benchmark claims must be generated from `npm run benchmark`, `npm run benchmark:network`, the competitor run (`npm run build`, `npm ci --prefix benchmarks/competitive`, `npm run bench --prefix benchmarks/competitive`) or documented npm registry commands. Do not invent performance or competitor numbers.
 
 ## CI/CD
 - GitHub Actions runs lint, typecheck, test, build, audit, and package checks on Node 22, 24, and 26.
 - Bun and Deno smoke coverage must remain in CI.
 - npm is the source of truth for installs and publishing; keep `package-lock.json` committed.
-- Do not commit `pnpm-lock.yaml`, `bun.lockb`, or generated tarballs.
+- Do not commit lockfiles of other package managers or generated tarballs.
 
 ## Release Workflow
 1. Give the new version a dated `CHANGELOG.md` heading, `## <version> - YYYY-MM-DD` (release-it and the publish workflow refuse to run without it; the section becomes the release notes).
