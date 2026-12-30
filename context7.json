@@ -22,9 +22,9 @@
 	"excludeFiles": [
 		"AGENTS.md",
 		"CHANGELOG.md",
-		"CLAUDE.md",
 		"CODE_OF_CONDUCT.md",
 		"CONTRIBUTING.md",
+		"DESIGN.md",
 		"release.md"
 	],
 	"rules": [

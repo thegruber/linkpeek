@@ -2,25 +2,17 @@
 
 ## Local checks
 
-Install with `npm ci`. Use `npm run quality` for the full gate. See `package.json` for individual commands. For documentation use `npm ci --prefix website`, then `npm run docs:dev` or `npm run docs:build`. Keep live tests and live benchmarks opt-in. Store private Claude preferences only in ignored `CLAUDE.local.md`.
+Install with `npm ci`. Use `npm run quality` for the full gate. See `package.json` for individual commands. For documentation use `npm ci --prefix website`, then `npm run docs:dev` or `npm run docs:build`. Keep live tests and live benchmarks opt-in.
 
 ## Concept
 - linkpeek is a fast, safe link layer with two jobs: preview a link (`linkpeek`) and check the links a model or an author wrote (`linkpeek/links`). Link previews lead in every description because people search for them; link checks come second. New features must serve one of the two jobs.
 - Docs, examples, `context7.json`, the skill and the agent prompt teach one import rule: `linkpeek` and `linkpeek/links` on every runtime. `linkpeek/node` appears only for `createPinnedFetch()`. Change these places together: `README.md`, `llms.txt`, `context7.json`, `skills/linkpeek/SKILL.md`, `website/lib/{shared,llms,agent-prompt}.ts`, `website/app/llms.txt/route.ts` and `website/content/docs`.
 
 ## Architecture
-- `src/types.ts`: public TypeScript interfaces
-- `src/errors.ts`: `LinkpeekError` with machine-readable `code` values
-- `src/resolve.ts`: safe URL resolution helpers
-- `src/parse.ts`: SAX parser using `htmlparser2` (entities are decoded exactly once, by htmlparser2; never re-decode its output)
-- `src/validate.ts`: URL validation and private-host (SSRF) checks
-- `src/fetch.ts`: streaming fetch, byte limit, validation of every redirect, charset detection
-- `src/links.ts`: link extraction and checks (`linkpeek/links`)
-- `src/lookups.ts`: opt-in Internet Archive and domain registry lookups for `checkLinks()`; the only code that sends data to third parties, so it stays off by default
-- `src/index.ts`: public API (`preview`, `parseHTML`, `presets`, `validateUrl`, `isPrivateHost`, `LinkpeekError`)
-- `src/node.ts`: DNS-pinned `preview`, `checkLinks`, `checkLinksStream` and `createPinnedFetch` (`linkpeek/node`)
-- `src/index.node.ts`, `src/links.node.ts`: what `linkpeek` and `linkpeek/links` load on Node.js, through the `node` condition in `package.json`. The edge, browser, Bun and Deno conditions come first so bundlers that also set `node` keep the portable build.
-- `src/cli.ts`, `src/bin.ts`: the `linkpeek` command
+Each file in `src/` does what its name says. What the names do not tell:
+- `src/parse.ts`: `htmlparser2` decodes entities exactly once; never re-decode its output.
+- `src/lookups.ts`: the only code that sends data to third parties (Internet Archive, domain registries), so it stays off by default.
+- `src/node.ts` pins DNS (`linkpeek/node`). `src/index.node.ts` and `src/links.node.ts` are what `linkpeek` and `linkpeek/links` load on Node.js, through the `node` condition in `package.json`. The edge, browser, Bun and Deno conditions come first so bundlers that also set `node` keep the portable build.
 
 ## Agent skills
 - The only skill this repository publishes is `skills/linkpeek/SKILL.md` (it ships in the npm package). Keep third-party skills (UI, animation, design) out of git: `.agents/skills/` and `.claude/` are ignored, because agentskill.sh and `npx skills add thegruber/linkpeek` list every `SKILL.md` in the repository under linkpeek. To get the docs site's UI and animation skills back in a fresh checkout, run `git archive v3.5.1 .agents/skills .claude/skills | tar -x` (the files land untracked and ignored).
@@ -32,8 +24,7 @@ Install with `npm ci`. Use `npm run quality` for the full gate. See `package.jso
 - `npm run build --prefix website` also runs `scripts/check-site.mjs` (one H1, canonical, social tags, JSON-LD, Markdown twins, links, sitemap). Keep it passing.
 
 ## Brand
-- The mark is two white eyes peeking over a signal-orange `#ff5b1f` band (the `<head>`) on a charcoal `#232323` square; the wordmark is plain "linkpeek" in Geist Medium, with no partial underline (it split the name and read like a hover state). Orange is ours: blue is the category default and green belongs to the similarly named getlinkpeek.com. Geometry lives in `website/lib/mark.json` and drives the logo, favicon and the giant dithered art. Brand files are in `assets/brand/`.
-- Light only, like a printed spec sheet (inspired by aspensearch.com, not copied): white paper, charcoal ink `#232323`, 1px charcoal rules cutting the page into rectangles, light grey `#d9d9d9` for big shapes, pale orange `#ffe6dc` blocks and signal orange `#ff5b1f` as the only colour (it marks what linkpeek reads). Ordered-dither canvas art is the only texture. Geist for text, Geist Mono for small uppercase labels, code and data. Square corners.
+- Light only, square corners, one colour: signal orange `#ff5b1f`. Read [docs/DESIGN.md](docs/DESIGN.md) before any visual change.
 
 ## Demo preview endpoint
 - `demo-api/` is the Vercel project `computerfeelings/linkpeek-playground` (`https://linkpeek-playground.vercel.app/api/preview`), used by the homepage's "try any URL" demo. It deploys from Git with root directory `demo-api` (production from `main`); builds are skipped when the last commit does not touch `demo-api/`.
@@ -69,13 +60,5 @@ Install with `npm ci`. Use `npm run quality` for the full gate. See `package.jso
 - npm is the source of truth for installs and publishing; keep `package-lock.json` committed.
 - Do not commit lockfiles of other package managers or generated tarballs.
 
-## Release Workflow
-1. Give the new version a dated `CHANGELOG.md` heading, `## <version> - YYYY-MM-DD` (release-it and the publish workflow refuse to run without it; the section becomes the release notes).
-2. Run `npm run release -- <patch|minor|major> --ci` with a `GITHUB_TOKEN` that can create
-   releases. release-it runs the full quality gate, bumps the version, tags `v<version>`,
-   pushes, and creates the GitHub release.
-3. The GitHub release triggers `publish.yml`, which re-runs CI and publishes to npm through
-   trusted publishing with provenance. Do not add long-lived npm tokens.
-4. The same release triggers `jsr.yml`, which publishes `@thegruber/linkpeek` to JSR from
-   `src/` through GitHub OIDC (no token). release-it keeps `jsr.json`'s version in sync;
-   the workflow refuses to publish when it differs from `package.json`.
+## Release
+Follow [docs/release.md](docs/release.md). A release publishes to npm and JSR through GitHub OIDC; never add long-lived tokens.
