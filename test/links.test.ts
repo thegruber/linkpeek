@@ -688,6 +688,25 @@ describe("checkLinks() soft-404 & observational verdicts", () => {
 		]);
 	});
 
+	it("cannot verify a link behind a bot check, even one sent with a 2xx", async () => {
+		const { links } = await checkLinks(["https://example.com/docs/page"], {
+			fetchImpl: async () =>
+				new Response("<head><title>Human Verification</title></head>", {
+					status: 202,
+					headers: {
+						"content-type": "text/html",
+						"x-amzn-waf-action": "challenge",
+					},
+				}),
+		});
+		expect(links[0]).toMatchObject({
+			status: "unverifiable",
+			statusCode: 202,
+			signals: ["bot-challenge"],
+			preview: { challenged: true, title: null },
+		});
+	});
+
 	it("reports cross-origin-redirect, punycode-host, invisible-unicode, and enforces maxLinks + dedupe", async () => {
 		const invisibleTagTitle = `Docs${String.fromCodePoint(0xe0049, 0xe0067)} Title`;
 		const fetchMock = vi.fn(async (input: string | URL | Request) => {
@@ -1248,6 +1267,7 @@ describe("sanitizeForAgent()", () => {
 				themeColor: null,
 				oEmbedUrl: null,
 				markdownUrl: "https://example.com/page.md",
+				challenged: false,
 				truncated: false,
 			},
 			{ maxTitleLength: 40, maxDescriptionLength: 20 },

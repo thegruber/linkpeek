@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Added
+- `challenged` result field: `true` when a bot check from Cloudflare, AWS WAF or Vercel answered instead of the site, recognized by its response header. `sanitizeForAgent()` passes it on. ([#157](https://github.com/thegruber/linkpeek/issues/157))
+- `checkLinks()` and `checkLinksStream()` give such links the signal `bot-challenge`.
+
+### Changed
+- `preview()` no longer reports the title and other tags of a bot check as the page's own. For npmjs.com, for example, `title` is now `null` instead of "Just a moment...".
+- A link behind an AWS WAF challenge, which can come with status 202, is `unverifiable` instead of `reachable`.
+
 ## 4.2.0 - 2026-12-25
 
 ### Added

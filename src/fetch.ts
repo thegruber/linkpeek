@@ -43,6 +43,8 @@ export interface FetchResult {
 	statusCode: number;
 	/** Discovered Markdown alternate URL from the HTTP `Link` header, if any. */
 	markdownHeaderUrl: string | null;
+	/** A bot check answered instead of the site. */
+	challenged: boolean;
 	/** maxBytes stopped reading before the head (or, with body content, the document) ended. */
 	truncated: boolean;
 }
@@ -393,6 +395,7 @@ async function readFetchResponse(
 ): Promise<FetchResult> {
 	const statusCode = response.status;
 	const contentType = response.headers.get("content-type") || "";
+	const challenged = isBotChallenge(response.headers);
 	const markdownHeaderUrl = extractMarkdownLinkHeader(
 		response.headers.get("link"),
 		finalUrl,
@@ -414,6 +417,7 @@ async function readFetchResponse(
 			isHtml,
 			statusCode,
 			markdownHeaderUrl,
+			challenged,
 			truncated: false,
 		};
 	}
@@ -517,6 +521,7 @@ async function readFetchResponse(
 			isHtml,
 			statusCode,
 			markdownHeaderUrl,
+			challenged,
 			truncated: false,
 		};
 	}
@@ -534,8 +539,24 @@ async function readFetchResponse(
 		isHtml,
 		statusCode,
 		markdownHeaderUrl,
+		challenged,
 		truncated,
 	};
+}
+
+/**
+ * Whether the response says it is a bot check in place of the page. Headers
+ * only: a title such as "Just a moment..." can belong to a real page.
+ * Cloudflare and AWS WAF document theirs; Vercel's is what its checkpoint sends.
+ */
+function isBotChallenge(headers: Headers): boolean {
+	const awsAction = headers.get("x-amzn-waf-action");
+	return (
+		headers.get("cf-mitigated") === "challenge" ||
+		headers.get("x-vercel-mitigated") === "challenge" ||
+		awsAction === "challenge" ||
+		awsAction === "captcha"
+	);
 }
 
 /**

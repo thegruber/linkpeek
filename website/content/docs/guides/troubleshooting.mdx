@@ -28,12 +28,14 @@ An HTML response with a 403, 404 or 500 status can still produce metadata. `prev
 
 ```ts
 const result = await preview(url);
-if (result.statusCode >= 400) {
+if (result.challenged || result.statusCode >= 400) {
   // Show a hostname fallback and skip caching this response.
 }
 ```
 
-Bot challenges, rate limits and access restrictions can prevent server-side fetching. Respect the target’s access policy, use an appropriate `userAgent`, and cache successful results. Do not send user cookies or service credentials to a target URL.
+When a bot check from Cloudflare, AWS WAF or Vercel answers instead of the site, `result.challenged` is `true` and `title`, `description` and `image` are `null`, so a card never shows "Just a moment...". npmjs.com does this, for example. linkpeek recognizes the check by its response header and does not get around it. AWS WAF can send one with status 202, so check `challenged` as well as `statusCode`.
+
+Rate limits and access restrictions can also prevent server-side fetching. Respect the target’s access policy, use an appropriate `userAgent`, and cache successful results. Do not send user cookies or service credentials to a target URL.
 
 ## Timeouts and cancellation [#timeout]
 

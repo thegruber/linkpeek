@@ -664,6 +664,7 @@ export function parseHTML(
 		themeColor: getText("theme-color"),
 		oEmbedUrl: resolveHttpUrl(oEmbedUrl, effectiveBaseUrl),
 		markdownUrl: firstSafeUrl(markdownHrefs),
+		challenged: false,
 		truncated: false,
 	};
 }

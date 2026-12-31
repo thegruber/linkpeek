@@ -97,13 +97,16 @@ function htmlResult(
 	fetched: FetchResult,
 	options: PreviewOptions,
 ): PreviewResult {
-	const result = parseHTML(fetched.html, fetched.finalUrl, options);
+	// A bot check describes itself, not the page, so none of its tags are used.
+	const html = fetched.challenged ? "" : fetched.html;
+	const result = parseHTML(html, fetched.finalUrl, options);
 	result.url = fetched.finalUrl;
 	result.statusCode = fetched.statusCode;
 	if (!result.markdownUrl && fetched.markdownHeaderUrl) {
 		result.markdownUrl = fetched.markdownHeaderUrl;
 	}
-	result.truncated = fetched.truncated;
+	result.challenged = fetched.challenged;
+	result.truncated = fetched.truncated && !fetched.challenged;
 	return result;
 }
 
@@ -113,6 +116,7 @@ function mediaResult({
 	statusCode,
 	contentType,
 	markdownHeaderUrl,
+	challenged,
 }: FetchResult): PreviewResult {
 	const result = emptyResult(finalUrl, statusCode, safeHostname(finalUrl));
 	const mediaTypeHeader = contentType.toLowerCase().split(";", 1)[0].trim();
@@ -128,6 +132,7 @@ function mediaResult({
 	}
 	if (mediaTypeHeader.startsWith("audio/")) result.audio = finalUrl;
 	if (markdownHeaderUrl) result.markdownUrl = markdownHeaderUrl;
+	result.challenged = challenged;
 	return result;
 }
 
@@ -167,6 +172,7 @@ function emptyResult(
 		themeColor: null,
 		oEmbedUrl: null,
 		markdownUrl: null,
+		challenged: false,
 		truncated: false,
 	};
 }

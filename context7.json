@@ -32,7 +32,7 @@
 		"Call preview() only on a server or edge runtime; never fetch arbitrary preview URLs from the browser.",
 		"Keep allowPrivateIPs disabled for user-supplied URLs; it exists only for trusted internal targets and local tests.",
 		"Import preview from linkpeek and checkLinks from linkpeek/links on every runtime. On Node.js both connect only to the DNS answer they checked (since 4.0), which closes DNS rebinding; linkpeek/node is only needed for createPinnedFetch(). Elsewhere, and in the JSR package, the platform resolves hostnames, so add network egress controls.",
-		"Check result.statusCode before caching: HTTP 4xx/5xx pages resolve with metadata instead of throwing.",
+		"Check result.statusCode before caching: HTTP 4xx/5xx pages resolve with metadata instead of throwing. When result.challenged is true, a bot check answered instead of the site: show the hostname and do not cache.",
 		"Catch LinkpeekError and branch on error.code (INVALID_URL, PRIVATE_NETWORK_BLOCKED, TIMEOUT, FETCH_FAILED, ...) rather than matching messages.",
 		"Use parseHTML(html, baseUrl) when the HTML is already available; it is synchronous and makes no network requests.",
 		"Use presets.quality only when body JSON-LD or body image fallbacks are needed; the default fast mode reads only the document head.",

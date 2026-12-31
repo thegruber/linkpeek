@@ -79,6 +79,7 @@ Extracted resource URLs are resolved against the document base and limited to HT
 | `themeColor` | `string \| null` | Theme color |
 | `oEmbedUrl` | `string \| null` | Discovered oEmbed endpoint URL. Not fetched |
 | `markdownUrl` | `string \| null` | Discovered Markdown alternate URL from `<link rel="alternate" type="text/markdown">` or an HTTP `Link` response header. Not fetched |
+| `challenged` | `boolean` | A bot check from Cloudflare, AWS WAF or Vercel answered instead of the site. Its title and other tags are left out, so the metadata is `null`; show the hostname and don't cache the result. `parseHTML()` returns `false` |
 | `truncated` | `boolean` | The byte limit cut the response before the end of `<head>` (or of the document with `includeBodyContent`), or the body was exactly `maxBytes` long and its end had not arrived yet; raise `maxBytes` to read later tags. `parseHTML()` returns `false` |
 
 ## Parse existing HTML [#parse]
@@ -203,11 +204,11 @@ const { links, summary } = await checkLinks(answer, {
 | `reachable` | Fetched, and nothing suggests the page is missing. |
 | `soft-404` | The server answered, but the page says not found, redirects to the root or an error page, or its canonical is the root. |
 | `dead` | 404, 410, or the host does not resolve. |
-| `unverifiable` | 403, 429, 5xx, a timeout, or a page one request can't confirm. |
+| `unverifiable` | 403, 429, 5xx, a timeout, a bot check, or a page one request can't confirm. |
 | `blocked` | Refused; `errorCode` says why. |
 | `not-in-sources` | Not in `sources`, with `fetch: "never"`. |
 
-`errorCode` is a `LinkpeekErrorCode`, `"SUSPECTED_EXFILTRATION"` or `"DISALLOWED_HOST"`. `signals` lists the evidence: `title-not-found`, `redirected-to-root`, `redirected-to-error`, `canonical-is-root`, `generic-title`, `redirected-to-other-owner`, `cross-origin-redirect`, `punycode-host`, `invisible-unicode`, `max-links-exceeded`, `never-archived`, `archive-unknown` and `new-domain`.
+`errorCode` is a `LinkpeekErrorCode`, `"SUSPECTED_EXFILTRATION"` or `"DISALLOWED_HOST"`. `signals` lists the evidence: `title-not-found`, `redirected-to-root`, `redirected-to-error`, `canonical-is-root`, `generic-title`, `redirected-to-other-owner`, `bot-challenge`, `cross-origin-redirect`, `punycode-host`, `invisible-unicode`, `max-links-exceeded`, `never-archived`, `archive-unknown` and `new-domain`.
 
 ### Invented links and new domains [#lookups]
 

@@ -44,7 +44,8 @@ import { LinkpeekError, preview } from "linkpeek";
 export async function getLinkCard(url: string) {
 	try {
 		const card = await preview(url, { timeout: 5_000 });
-		if (card.statusCode >= 400) return null; // HTTP error pages still resolve with metadata
+		// Error pages still resolve with metadata; a bot check resolves without it
+		if (card.challenged || card.statusCode >= 400) return null;
 		return {
 			url: card.canonicalUrl,
 			title: card.title,
