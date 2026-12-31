@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 4.3.0 - 2026-12-31
 
 ### Added
 - `challenged` result field: `true` when a bot check from Cloudflare, AWS WAF or Vercel answered instead of the site, recognized by its response header. `sanitizeForAgent()` passes it on. ([#157](https://github.com/thegruber/linkpeek/issues/157))
