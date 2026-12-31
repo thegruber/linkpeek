@@ -7,6 +7,6 @@
 		"node": "24.x"
 	},
 	"dependencies": {
-		"linkpeek": "^4.2.0"
+		"linkpeek": "^4.3.0"
 	}
 }
