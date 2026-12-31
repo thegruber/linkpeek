@@ -1,14 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
 const DAY_MS = 86_400_000;
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const packageJson = JSON.parse(
-	readFileSync(resolve(root, "package.json"), "utf8"),
-);
-const packageName = argValue("--package") || packageJson.name;
+const packageName = argValue("--package") || "linkpeek";
 const latestCompleteDate = yesterdayUtc();
 const endDate = parseEndDate(argValue("--end")) ?? latestCompleteDate;
 const startDate = new Date(endDate.getTime() - 89 * DAY_MS);

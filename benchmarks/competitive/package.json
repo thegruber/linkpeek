@@ -7,19 +7,19 @@
 		"bench": "node bench.mjs"
 	},
 	"dependencies": {
-		"link-preview-js": "6.0.1",
+		"link-preview-js": "6.0.2",
 		"linkpeek": "file:../..",
-		"metascraper": "6.0.11",
-		"metascraper-author": "6.0.11",
-		"metascraper-date": "6.0.11",
-		"metascraper-description": "6.0.11",
-		"metascraper-image": "6.0.11",
-		"metascraper-publisher": "6.0.11",
-		"metascraper-title": "6.0.11",
-		"metascraper-url": "6.0.11",
-		"open-graph-scraper": "6.14.1",
+		"metascraper": "7.0.13",
+		"metascraper-author": "7.0.13",
+		"metascraper-date": "7.0.13",
+		"metascraper-description": "7.0.13",
+		"metascraper-image": "7.0.13",
+		"metascraper-publisher": "7.0.13",
+		"metascraper-title": "7.0.13",
+		"metascraper-url": "7.0.13",
+		"open-graph-scraper": "6.14.2",
 		"unfurl.js": "6.4.0",
-		"url-metadata": "6.3.1"
+		"url-metadata": "6.3.3"
 	},
 	"allowScripts": {
 		"re2@1.27.2": true
