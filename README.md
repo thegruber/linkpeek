@@ -133,7 +133,7 @@ A 404 or 500 page that returns HTML doesn't throw. You get whatever metadata it 
 
 ```typescript
 const result = await preview(url);
-if (result.statusCode >= 400) {
+if (result.challenged || result.statusCode >= 400) {
   // show a plain link instead, don't cache
 }
 ```

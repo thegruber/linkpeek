@@ -28,7 +28,11 @@ export function LinkPreview({ url }: { url: string }) {
 			)
 			.then((preview: PreviewData) => {
 				if (!active) return;
-				if (preview.statusCode < 200 || preview.statusCode >= 300) {
+				if (
+					preview.challenged ||
+					preview.statusCode < 200 ||
+					preview.statusCode >= 300
+				) {
 					throw new Error("Target did not return a successful response");
 				}
 				setData(preview);

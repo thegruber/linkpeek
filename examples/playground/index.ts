@@ -53,7 +53,10 @@ export default {
 				// Demo limits are tighter than the library defaults: the library's
 				// SSRF blocking stays on, and timeout/maxBytes are capped.
 				const result = await preview(url, { timeout: 5000, maxBytes: 30_000 });
-				const ok = result.statusCode >= 200 && result.statusCode < 300;
+				const ok =
+					!result.challenged &&
+					result.statusCode >= 200 &&
+					result.statusCode < 300;
 				return Response.json(result, {
 					headers: {
 						"Cache-Control": ok ? "public, max-age=600" : "no-store",
@@ -134,7 +137,7 @@ f.addEventListener("submit", async (e) => {
   try {
     const res = await fetch("/api/preview?url=" + encodeURIComponent(url));
     const data = await res.json();
-    if (!res.ok || data.statusCode < 200 || data.statusCode >= 300) {
+    if (!res.ok || data.challenged || data.statusCode < 200 || data.statusCode >= 300) {
       status.textContent = "";
       out.innerHTML = '<div class="error" role="alert"><code>' + esc(data.code || String(data.statusCode || res.status)) + "</code> " + esc(data.error || "Request failed") + "</div>";
       return;

@@ -63,7 +63,7 @@ import { preview } from "linkpeek";
 
 const result = await preview(url);
 
-if (result.statusCode >= 400) {
+if (result.challenged || result.statusCode >= 400) {
 	// Render a fallback and skip caching.
 }
 

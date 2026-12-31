@@ -81,6 +81,56 @@ describe("preview()", () => {
 		}
 	});
 
+	it.each(["text/html", "image/png", "text/plain"])(
+		"takes nothing from the headers of a bot challenge (%s)",
+		async (type) => {
+			const result = await preview("https://example.com/item", {
+				fetch: async () =>
+					new Response("", {
+						status: 202,
+						headers: {
+							"content-type": type,
+							link: '</item.md>; rel="alternate"; type="text/markdown"',
+							"x-amzn-waf-action": "challenge",
+						},
+					}),
+			});
+			expect(result).toMatchObject({
+				challenged: true,
+				image: null,
+				imageSource: null,
+				imageType: null,
+				markdownUrl: null,
+				mediaType: "website",
+			});
+		},
+	);
+
+	it("reports a bot challenge behind a meta refresh, even without HTML", async () => {
+		const result = await preview("https://example.com/item", {
+			followMetaRefresh: true,
+			fetch: async (input) =>
+				String(input).endsWith("/item")
+					? new Response(
+							'<head><title>Loading</title><meta http-equiv="refresh" content="0; url=/real"></head>',
+							{ headers: { "content-type": "text/html" } },
+						)
+					: new Response("", {
+							status: 202,
+							headers: {
+								"content-type": "text/plain",
+								"x-amzn-waf-action": "challenge",
+							},
+						}),
+		});
+		expect(result).toMatchObject({
+			challenged: true,
+			title: null,
+			statusCode: 202,
+			url: "https://example.com/real",
+		});
+	});
+
 	it("still follows a fast meta refresh out of a bot challenge", async () => {
 		const result = await preview("https://example.com/item", {
 			followMetaRefresh: true,

@@ -19,7 +19,7 @@ HTML responses with an HTTP error status still resolve with extracted metadata. 
 import { preview } from "linkpeek";
 
 const result = await preview("https://example.com/article");
-if (result.statusCode < 400) {
+if (!result.challenged && result.statusCode < 400) {
   console.log(result.title ?? result.siteName);
 }
 ```

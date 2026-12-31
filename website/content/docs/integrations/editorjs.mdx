@@ -15,7 +15,7 @@ import { preview } from "linkpeek";
 export async function fetchLinkData(url: string) {
   try {
     const result = await preview(url, { timeout: 5_000 });
-    if (result.statusCode >= 400) return { success: 0 };
+    if (result.challenged || result.statusCode >= 400) return { success: 0 };
     return {
       success: 1,
       link: result.canonicalUrl,

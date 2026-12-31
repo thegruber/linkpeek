@@ -92,7 +92,7 @@ npm install linkpeek
 import { preview } from "linkpeek";
 
 const card = await preview("https://example.com/article");
-if (card.statusCode < 400) {
+if (!card.challenged && card.statusCode < 400) {
   console.log(card.title, card.description, card.image);
 }
 \`\`\`

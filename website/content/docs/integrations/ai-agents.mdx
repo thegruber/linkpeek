@@ -27,7 +27,7 @@ export async function inspectLink(url: string) {
 	try {
 		const result = await preview(url, { timeout: 5_000, maxBytes: 30_000 });
 		return {
-			ok: result.statusCode >= 200 && result.statusCode < 400,
+			ok: !result.challenged && result.statusCode >= 200 && result.statusCode < 400,
 			// Strips control, bidi, zero-width and tag characters, caps lengths,
 			// and adds untrustedExternalMetadata: true.
 			...sanitizeForAgent(result),
@@ -210,7 +210,7 @@ Page metadata is a prompt-injection surface: a remote site controls `<title>`, `
 
 - Require separate authorization before browsing, downloading, purchasing, or executing anything referenced in metadata.
 
-- Render a hostname-only fallback when extraction fails or `statusCode >= 400`.
+- Render a hostname-only fallback when extraction fails, `challenged` is `true` or `statusCode >= 400`.
 
 ## Production setup [#production]
 
