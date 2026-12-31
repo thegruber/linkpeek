@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
 
 	try {
 		const result = await preview(url);
-		if (result.statusCode < 200 || result.statusCode >= 300) {
+		if (result.challenged || result.statusCode < 200 || result.statusCode >= 300) {
 			return NextResponse.json({ error: "Preview unavailable" }, { status: 502 });
 		}
 		// Return only what the card renders.
@@ -209,7 +209,7 @@ export async function LinkPreviewServer({ url }: { url: string }) {
 	if (!target) return null;
 	try {
 		const result = await preview(target.href);
-		if (result.statusCode >= 200 && result.statusCode < 300) {
+		if (!result.challenged && result.statusCode >= 200 && result.statusCode < 300) {
 			return <PreviewCard card={result} />;
 		}
 	} catch {

@@ -133,7 +133,7 @@ A 404 or 500 page that returns HTML doesn't throw. You get whatever metadata it 
 
 ```typescript
 const result = await preview(url);
-if (result.statusCode >= 400) {
+if (result.challenged || result.statusCode >= 400) {
   // show a plain link instead, don't cache
 }
 ```
@@ -188,7 +188,7 @@ Pick something else if you need article text (metascraper), the first URL out of
 
 ## Common questions
 
-**A site returns 403 or no metadata.** Some sites block requests from servers, and linkpeek doesn't get around bot checks. Cache what works and fall back to the hostname. [Troubleshooting](https://linkpeek.js.org/guides/troubleshooting/) has more.
+**A site returns 403 or no metadata.** Some sites block requests from servers, and linkpeek doesn't get around bot checks. When Cloudflare, AWS WAF or Vercel asks for one, `result.challenged` is `true` and the metadata is `null`. Cache what works and fall back to the hostname. [Troubleshooting](https://linkpeek.js.org/guides/troubleshooting/) has more.
 
 **`title` is `null` on a single-page app.** That page sets its tags with JavaScript, and linkpeek doesn't run a browser. Try `presets.quality`; past that you need a headless browser.
 

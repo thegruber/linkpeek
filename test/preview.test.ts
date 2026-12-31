@@ -32,6 +32,127 @@ describe("preview()", () => {
 		vi.unstubAllGlobals();
 	});
 
+	it.each([
+		["cf-mitigated", "challenge", 403],
+		["x-vercel-mitigated", "challenge", 403],
+		["x-amzn-waf-action", "challenge", 202],
+		["x-amzn-waf-action", "captcha", 405],
+	])(
+		"does not present a bot challenge as the page (%s: %s)",
+		async (header, value, status) => {
+			const result = await preview("https://www.example.com/item", {
+				fetch: async () =>
+					new Response(
+						'<html lang="en"><head><title>Just a moment...</title><meta name="description" content="Verify you are human"></head><body></body></html>',
+						{
+							status,
+							headers: { "content-type": "text/html", [header]: value },
+						},
+					),
+			});
+			expect(result).toMatchObject({
+				challenged: true,
+				statusCode: status,
+				url: "https://www.example.com/item",
+				title: null,
+				description: null,
+				lang: null,
+				siteName: "example.com",
+				truncated: false,
+			});
+		},
+	);
+
+	it("keeps the metadata of other error pages and of unchallenged pages", async () => {
+		const get = (status: number, headers: Record<string, string>) =>
+			preview("https://example.com/item", {
+				fetch: async () =>
+					new Response("<head><title>Just a moment...</title></head>", {
+						status,
+						headers: { "content-type": "text/html", ...headers },
+					}),
+			});
+		for (const result of [
+			await get(403, {}),
+			await get(200, { "cf-mitigated": "other" }),
+		]) {
+			expect(result.challenged).toBe(false);
+			expect(result.title).toBe("Just a moment...");
+		}
+	});
+
+	it.each(["text/html", "image/png", "text/plain"])(
+		"takes nothing from the headers of a bot challenge (%s)",
+		async (type) => {
+			const result = await preview("https://example.com/item", {
+				fetch: async () =>
+					new Response("", {
+						status: 202,
+						headers: {
+							"content-type": type,
+							link: '</item.md>; rel="alternate"; type="text/markdown"',
+							"x-amzn-waf-action": "challenge",
+						},
+					}),
+			});
+			expect(result).toMatchObject({
+				challenged: true,
+				image: null,
+				imageSource: null,
+				imageType: null,
+				markdownUrl: null,
+				mediaType: "website",
+			});
+		},
+	);
+
+	it("reports a bot challenge behind a meta refresh, even without HTML", async () => {
+		const result = await preview("https://example.com/item", {
+			followMetaRefresh: true,
+			fetch: async (input) =>
+				String(input).endsWith("/item")
+					? new Response(
+							'<head><title>Loading</title><meta http-equiv="refresh" content="0; url=/real"></head>',
+							{ headers: { "content-type": "text/html" } },
+						)
+					: new Response("", {
+							status: 202,
+							headers: {
+								"content-type": "text/plain",
+								"x-amzn-waf-action": "challenge",
+							},
+						}),
+		});
+		expect(result).toMatchObject({
+			challenged: true,
+			title: null,
+			statusCode: 202,
+			url: "https://example.com/real",
+		});
+	});
+
+	it("still follows a fast meta refresh out of a bot challenge", async () => {
+		const result = await preview("https://example.com/item", {
+			followMetaRefresh: true,
+			fetch: async (input) =>
+				String(input).endsWith("/item")
+					? new Response(
+							'<head><meta http-equiv="refresh" content="0; url=/real"></head>',
+							{
+								status: 403,
+								headers: {
+									"content-type": "text/html",
+									"cf-mitigated": "challenge",
+								},
+							},
+						)
+					: new Response("<head><title>Real</title></head>", {
+							headers: { "content-type": "text/html" },
+						}),
+		});
+		expect(result).toMatchObject({ title: "Real", challenged: false });
+	});
+
 	it("stops reading the response after the head in fast mode", async () => {
 		const encoder = new TextEncoder();
 		const page = encoder.encode(

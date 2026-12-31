@@ -29,7 +29,7 @@ app.get("/api/preview", async (request, response) => {
 	try {
 		const result = await preview(url);
 		response
-			.set("Cache-Control", result.statusCode >= 200 && result.statusCode < 300
+			.set("Cache-Control", !result.challenged && result.statusCode >= 200 && result.statusCode < 300
 				? "public, max-age=300"
 				: "no-store")
 			.json(result);

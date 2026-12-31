@@ -60,7 +60,7 @@ const card = {
 
 The options map closely: `timeout` stays `timeout`, `follow` becomes `maxRedirects`, `size` becomes `maxBytes` and `headers` stays `headers`. unfurl.js sends `facebookexternalhit` as its user agent; if some sites only served tags to that, set `userAgent` explicitly.
 
-HTTP error pages resolve with their metadata and a `statusCode`, so check `result.statusCode < 400` before caching. Blocked targets, timeouts and network failures throw a `LinkpeekError` with a `code`; the [API reference](/api/) lists them.
+HTTP error pages resolve with their metadata and a `statusCode`, so check `result.statusCode < 400` and `!result.challenged` before caching. Blocked targets, timeouts and network failures throw a `LinkpeekError` with a `code`; the [API reference](/api/) lists them.
 
 ### If you used the oEmbed data [#oembed]
 

@@ -59,6 +59,8 @@ export type LinkSignal =
 	| "generic-title"
 	/** A Reddit post or X status redirected to the same id under another subreddit or author. */
 	| "redirected-to-other-owner"
+	/** A bot check answered instead of the site. */
+	| "bot-challenge"
 	| "cross-origin-redirect"
 	| "punycode-host"
 	| "invisible-unicode"
@@ -255,6 +257,8 @@ export interface AgentPreview {
 	publishedDate: string | null;
 	/** Discovered Markdown alternate URL when declared by the page. */
 	markdownUrl: string | null;
+	/** True when a bot check answered instead of the site, so there is no metadata. */
+	challenged: boolean;
 	/** True when `maxBytes` cut the head before completion. */
 	truncated: boolean;
 	/** Hygiene signals detected while cleaning the metadata. */
@@ -651,6 +655,7 @@ export function sanitizeForAgent(
 		mediaType: result.mediaType,
 		publishedDate: result.publishedDate,
 		markdownUrl: result.markdownUrl,
+		challenged: result.challenged,
 		truncated: result.truncated,
 		signals: [...signals],
 	};
@@ -971,6 +976,11 @@ function classifyHttpResult(
 	result: PreviewResult,
 	signals: LinkSignal[],
 ): LinkCheckStatus {
+	// Checked first: AWS WAF sends its challenge with a 202.
+	if (result.challenged) {
+		addSignal(signals, "bot-challenge");
+		return "unverifiable";
+	}
 	const code = result.statusCode;
 	if (code === 404 || code === 410) return "dead";
 	if (code >= 200 && code < 400) {

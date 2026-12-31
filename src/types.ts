@@ -151,6 +151,13 @@ export interface PreviewResult {
 	 */
 	markdownUrl: string | null;
 	/**
+	 * True when a bot check from Cloudflare, AWS WAF or Vercel answered instead
+	 * of the site, recognized by its response header. Its title and other tags
+	 * are left out, so metadata is null; show the hostname and do not cache the
+	 * result. `parseHTML()` returns false.
+	 */
+	challenged: boolean;
+	/**
 	 * True when the byte limit cut the response before linkpeek saw everything it
 	 * reads (the end of `<head>`, or the whole document with
 	 * `includeBodyContent`), so later metadata may be missing. Raise `maxBytes`

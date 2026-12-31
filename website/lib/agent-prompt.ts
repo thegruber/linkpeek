@@ -17,7 +17,7 @@ export const agentPrompt = `Add link previews to this app with linkpeek.
 1. Install it with this project's package manager, e.g. \`npm install linkpeek\`.
 2. Add a server endpoint \`GET /api/preview?url=…\` that calls \`preview(url)\` and returns \`{ title, description, image, siteName, favicon, canonicalUrl, statusCode }\` as JSON. Use the framework's server routes (Next.js Route Handler, Express, Hono, a Worker). Browsers may not read other sites (CORS), so fetching stays on the server.
 3. Add a link preview card component that calls the endpoint and shows the image, title, description and host, with a loading state and a hostname-only fallback when fields are \`null\` or the request fails.
-4. Cache successful results (\`statusCode < 400\`) for about a day, keyed by URL. Do not cache errors.
+4. Cache successful results (\`statusCode < 400\` and not \`challenged\`) for about a day, keyed by URL. Do not cache errors.
 
 ## Rules
 - Keep linkpeek's defaults: \`allowPrivateIPs\` stays off, timeouts and byte limits stay on. On Node.js, use linkpeek 4.0 or later and don't pass your own \`fetch\`: it then connects only to the DNS answer it checked, which closes DNS rebinding.

@@ -62,7 +62,11 @@ export async function preview(
 	const context = createFetchContext(url, options);
 	try {
 		const fetched = await fetchUrl(url, options, context);
-		if (!fetched.isHtml) return mediaResult(fetched);
+		if (!fetched.isHtml) {
+			return fetched.challenged
+				? challengeResult(fetched)
+				: mediaResult(fetched);
+		}
 
 		let result = htmlResult(fetched, options);
 
@@ -78,7 +82,9 @@ export async function preview(
 				try {
 					context.redirects++;
 					const refreshed = await fetchUrl(refreshUrl, options, context);
-					if (refreshed.isHtml) result = htmlResult(refreshed, options);
+					if (refreshed.isHtml || refreshed.challenged) {
+						result = htmlResult(refreshed, options);
+					}
 				} catch (error) {
 					if (options.signal?.aborted) {
 						throw options.signal.reason ?? error;
@@ -97,6 +103,7 @@ function htmlResult(
 	fetched: FetchResult,
 	options: PreviewOptions,
 ): PreviewResult {
+	if (fetched.challenged) return challengeResult(fetched);
 	const result = parseHTML(fetched.html, fetched.finalUrl, options);
 	result.url = fetched.finalUrl;
 	result.statusCode = fetched.statusCode;
@@ -104,6 +111,15 @@ function htmlResult(
 		result.markdownUrl = fetched.markdownHeaderUrl;
 	}
 	result.truncated = fetched.truncated;
+	return result;
+}
+
+/** A bot check describes itself, not the page, so nothing it says is used. */
+function challengeResult({ finalUrl, statusCode }: FetchResult): PreviewResult {
+	const result = parseHTML("", finalUrl);
+	result.url = finalUrl;
+	result.statusCode = statusCode;
+	result.challenged = true;
 	return result;
 }
 
@@ -167,6 +183,7 @@ function emptyResult(
 		themeColor: null,
 		oEmbedUrl: null,
 		markdownUrl: null,
+		challenged: false,
 		truncated: false,
 	};
 }

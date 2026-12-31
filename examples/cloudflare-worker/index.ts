@@ -17,7 +17,9 @@ export default {
 			// Only cache successful previews — 4xx/5xx pages return a result
 			// with their statusCode instead of throwing.
 			const cacheControl =
-				result.statusCode >= 200 && result.statusCode < 300
+				!result.challenged &&
+				result.statusCode >= 200 &&
+				result.statusCode < 300
 					? "public, max-age=3600"
 					: "no-store";
 			return Response.json(result, {

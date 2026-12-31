@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
 		return NextResponse.json(result, {
 			headers: {
 				"Cache-Control":
-					result.statusCode >= 200 && result.statusCode < 300 ? "public, s-maxage=3600" : "no-store",
+					!result.challenged && result.statusCode >= 200 && result.statusCode < 300 ? "public, s-maxage=3600" : "no-store",
 			},
 		});
 	} catch {
