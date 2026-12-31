@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 interface PreviewData {
 	statusCode: number;
+	challenged: boolean;
 	imageAlt: string | null;
 	title: string | null;
 	description: string | null;
