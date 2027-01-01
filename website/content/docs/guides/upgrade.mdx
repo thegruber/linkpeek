@@ -1,0 +1,221 @@
+---
+title: "Upgrade to 4.x"
+metaTitle: "Upgrade linkpeek from 2.x or 3.x to 4.x"
+description: "Move from linkpeek 2.x or 3.x to 4.x: what breaks, the exact fix for proxies, test mocks, internal hosts, types and error handling, and what gets better."
+heading: "Upgrade from 2.x or 3.x to 4.x"
+---
+
+Most apps only need the new version. `preview()`, `parseHTML()`, `presets` and every option keep their names, and imports from `linkpeek`, `linkpeek/links` and `linkpeek/node` still work.
+
+```bash
+npm install linkpeek@latest
+```
+
+You can go from 2.x straight to 4.x. This page describes 4.3.0. It was checked on 1 January 2027 by running the published versions 2.1.1, 2.1.7, 3.0.0, 3.6.6, 3.9.0 and 4.3.0 against the same local pages on Node.js 24.
+
+## Does this affect you? [#check]
+
+| If your code | Do this | Coming from |
+| --- | --- | --- |
+| Uses a proxy or a mock on the global `fetch` | [Pass `fetch` yourself](#fetch) | 2.x, 3.x |
+| Previews internal pages on purpose | [Set `allowPrivateIPs`](#internal) | 2.x, 3.x |
+| Builds `PreviewResult` objects or switches over error codes | [Update types and mocks](#types) | 2.x, 3.x |
+| Reads `error.cause`, or catches `TypeError` | [Check `error.code`](#errors) | 2.x, 3.x |
+| Needs a hard 30 kB limit per page | [Set `maxBytes`](#bytes) | 2.x, 3.x |
+| Shows or caches every result | [Check `challenged`](#challenged) | 2.x, 3.x |
+| Compares titles, icons or images with stored values | [Expect some new values](#values) | 2.x, 3.x |
+| Sets `timeout` or `maxRedirects`, or calls `parseHTML()` with a relative URL | [Check your options](#options) | 2.x |
+| Runs on Node.js older than 22.12 | Update Node.js | up to 2.1.5 |
+
+If you already pass your own `fetch` to `preview()`, the first point doesn't affect you: linkpeek 4.x calls it with the same arguments. Since 3.0, linkpeek also checks the `response.url` it reports like a redirect target and resolves a relative one against the request.
+
+## Proxies and mocks on the global fetch [#fetch]
+
+On Node.js, 4.x doesn't load pages with `globalThis.fetch` any more. It resolves each hostname itself, checks the answer and connects to exactly that address. A proxy set with `setGlobalDispatcher()` or `NODE_USE_ENV_PROXY`, or a test that replaces `globalThis.fetch`, is therefore skipped without an error.
+
+To keep using it, pass it in:
+
+```ts
+import { preview } from "linkpeek";
+import { checkLinks } from "linkpeek/links";
+
+const card = await preview(url, { fetch });
+const report = await checkLinks(text, { fetchImpl: fetch }); // note the other name
+```
+
+Your `fetch` then resolves the hostname, without linkpeek's DNS check. Behind a proxy, block internal targets in the proxy. The [security model](/security/#dns) covers `resolveHost` and network rules.
+
+In tests, a stub needs no global state:
+
+```ts
+const stub: typeof fetch = async () =>
+  new Response("<title>Example</title>", {
+    headers: { "content-type": "text/html" },
+  });
+
+const card = await preview("https://example.com/", { fetch: stub });
+```
+
+The optional lookups `checkArchive` and `checkDomainAge` still use the global `fetch`, unless you pass `fetchImpl`.
+
+nock 15 and MSW 3 still intercept requests from 4.3.0 without changes. Bun, Deno, edge runtimes and the JSR package still use the platform `fetch`.
+
+## Previews of internal pages [#internal]
+
+Two changes refuse more internal targets with `PRIVATE_NETWORK_BLOCKED`:
+
+- **Since 3.0, by name:** single-label hosts such as `http://intranet/`, and names under `.internal`, `.localdomain`, `.intranet`, `.private`, `.corp`, `.home`, `.lan` and `.home.arpa`.
+- **Since 4.0 on Node.js, by address:** any hostname that resolves to a private address. In 3.x, only `linkpeek/node` checked this.
+
+If all URLs come from you and should reach your own network, allow it for that call:
+
+```ts
+const card = await preview("http://wiki.internal/", { allowPrivateIPs: true });
+```
+
+Don't set it where users can enter a URL. It allows every private address, on every redirect too.
+
+## Types and test data [#types]
+
+`PreviewResult` has eight more fields than in 2.x, and all of them are required. TypeScript reports objects you build by hand, and snapshot tests show the new keys.
+
+| Since | New fields |
+| --- | --- |
+| 3.0 | `truncated` |
+| 3.1 | `videoType` |
+| 3.2 | `twitterPlayer`, `twitterPlayerStream` |
+| 3.4 | `markdownUrl` |
+| 3.7 | `imageSource` |
+| 4.2 | `imageType` |
+| 4.3 | `challenged` |
+
+Let `parseHTML()` build your test data, and the next new field won't break it:
+
+```ts
+import { type PreviewResult, parseHTML } from "linkpeek";
+
+const fake: PreviewResult = {
+  ...parseHTML("<title>Example</title>", "https://example.com/"),
+  statusCode: 200,
+};
+```
+
+If you build `AgentPreview` objects from `linkpeek/links`, add `challenged` there too, or use `sanitizeForAgent(parseHTML(html, url))`.
+
+An exhaustive `switch` needs new cases:
+
+- `LinkpeekErrorCode`: `FETCH_FAILED` (3.0).
+- `LinkSignal` from `linkpeek/links`: `generic-title` and `redirected-to-other-owner` (3.6), `never-archived`, `archive-unknown` and `new-domain` (4.0), `bot-challenge` (4.3).
+
+## Network errors [#errors]
+
+Connection, DNS and TLS failures are a `LinkpeekError` with the code `FETCH_FAILED` since 3.0. In 2.x you got the plain `TypeError` from `fetch`.
+
+```ts
+// 2.x
+if (error instanceof TypeError) showPlainLink();
+
+// 3.x and 4.x
+if (error instanceof LinkpeekError && error.code === "FETCH_FAILED") showPlainLink();
+```
+
+Do you read the system code, such as `ENOTFOUND` or `ECONNREFUSED`? It moved up one level on Node.js, because there is no `fetch` error around it any more:
+
+| Version | Where the system code is |
+| --- | --- |
+| 2.x | `error.cause.code` |
+| 3.x, imported from `linkpeek` | `error.cause.cause.code` |
+| 3.x, imported from `linkpeek/node` | `error.cause.code` |
+| 4.x on Node.js | `error.cause.code` |
+| 3.x or 4.x with `{ fetch }` | `error.cause.cause.code` |
+
+The last row is for Node's built-in `fetch`. Aborting with your own `signal` still throws the reason you gave it.
+
+If you call `preview()` in a browser, a redirect throws `FETCH_FAILED` since 3.6.2. Before, you got an empty result with `statusCode: 0`. Browsers hide where a redirect leads, so [call it on a server](/guides/troubleshooting/#browser).
+
+## Read limit [#bytes]
+
+If the head has no title within 30 kB, 4.2 and later read on until shortly after the title, up to 1 MB. Before, such a page gave no title, and no image unless the image tag came early. Pages with an early title are read as before.
+
+Set a limit if you want the old behavior. linkpeek then never keeps more bytes than that, although the network may deliver a little more before the connection closes:
+
+```ts
+await preview(url, { maxBytes: 30_000 });
+```
+
+`presets.fast`, `presets.quality` and `checkLinks()` already have a fixed limit.
+
+## Bot checks [#challenged]
+
+When Cloudflare, AWS WAF or Vercel answers with a bot check, 4.3 sets `challenged: true` and ignores the tags of the check: `title`, `description` and `image` are `null`. `siteName` is the hostname without `www.`, so you still have a label. Before, you got the title of the check, such as "Just a moment...". AWS WAF can send its check with status 202, so the status alone isn't enough:
+
+```ts
+const result = await preview(url);
+if (result.challenged || result.statusCode >= 400) {
+  // Show a plain link and don't cache this result.
+}
+```
+
+`checkLinks()` reports these links as `unverifiable` with the signal `bot-challenge`.
+
+## Different titles, icons and images [#values]
+
+Since 3.0:
+
+- `<title>` comes before JSON-LD. A page titled "Page title | Site" with the JSON-LD headline "Headline" now gives "Page title | Site". `og:title` and `twitter:title` still come first.
+- JSON-LD from a site-wide `Organization` no longer fills the title or description.
+- Runs of whitespace become one space, and a field with only whitespace counts as missing.
+- With several icons of the same size or several canonical links, the first one wins. An SVG icon comes before a small bitmap icon.
+
+Since 3.6.5, `image`, `video` and `audio` prefer an `https:` URL when the page offers both.
+
+If you cache previews for a long time, add the linkpeek version to the cache key. Otherwise old entries stay until they expire.
+
+## Timeouts, redirects and base URLs [#options]
+
+These are for 2.x users:
+
+- `timeout` and `maxRedirects` cover the whole call since 3.0, including a meta refresh. With `maxRedirects: 0`, a meta refresh isn't followed either.
+- `maxRedirects: Infinity`, a negative `timeout` and other out-of-range values throw `INVALID_OPTIONS` since 2.1.3. Use a whole number such as `20`.
+- `parseHTML(html, baseUrl)` throws `INVALID_URL` since 3.0 if `baseUrl` is not a full `http(s)` URL. Before, it filled the gaps with `example.com`. Pass the address the HTML came from.
+- URLs that contain a username or password throw `INVALID_URL` since 2.1.2.
+
+## What gets better [#better]
+
+The same local pages, read with each version's defaults:
+
+| Page | 2.1.1 | 3.9.0 | 4.3.0 |
+| --- | --- | --- | --- |
+| 400 kB of scripts before the title | no title, no image | no title, no image | title and image |
+| Cloudflare bot check | "Just a moment..." | "Just a moment..." | `challenged: true`, no title |
+| Hostname that resolves to a private address | fetched | fetched | refused |
+| Meta Pixel `<noscript>` before the Open Graph tags | no title, no image | title and image | title and image |
+| Blank `og:title`, real `<title>` | three spaces | the real title | the real title |
+| Shift_JIS page whose header names an unknown charset | garbled title | correct title | correct title |
+| `http:` image with an `https:` `secure_url` | `http:` image | `https:` image | `https:` image |
+| Packages installed | 8 | 8 | 1 |
+
+Also new since 2.x:
+
+- `linkpeek/links` [checks the links](/integrations/ai-agents/#verify-links) in AI answers and docs, and `npx linkpeek check README.md` does it from the command line.
+- `require("linkpeek")` works in Jest without extra configuration, since 3.4.3.
+- Several releases after 2.1.1 fix pages that could keep the parser busy for a long time. The [changelog](https://github.com/thegruber/linkpeek/blob/main/CHANGELOG.md) lists each one.
+
+## Questions from maintainers [#questions]
+
+**Do I still need `linkpeek/node`?** Only for `createPinnedFetch()`, for example with your own DNS resolver. Its `preview`, `checkLinks` and `checkLinksStream` still work, and so does `resolveHost`.
+
+**Does reusing connections weaken the address check?** No. Since 3.8 in `linkpeek/node`, and since 4.0 for every import on Node.js, an idle connection is kept for up to 4 seconds and can serve the next request to the same host. It stays on the address that was checked when it was opened, and every new connection is checked again. Fetches with a different `lookup` or `allowPrivateIPs` never share connections.
+
+**Why does `npm audit` no longer list `htmlparser2`?** It is bundled since 4.1, so your project has no separate copy. An advisory for it blocks linkpeek's own build, and the fix reaches you as a linkpeek release.
+
+**What if I can't move to 4.x yet?** 3.9.0 is the last 3.x release. On Node.js, import `preview` from `linkpeek/node` there to get the DNS check. Only the latest release [receives security fixes](/trust/#updates).
+
+<Related
+	items={[
+		["API reference", "/api/"],
+		["Security model", "/security/"],
+		["Troubleshooting", "/guides/troubleshooting/"],
+		["Changelog", "https://github.com/thegruber/linkpeek/blob/main/CHANGELOG.md"],
+	]}
+/>
