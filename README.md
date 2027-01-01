@@ -192,6 +192,8 @@ Pick something else if you need article text (metascraper), the first URL out of
 
 **`title` is `null` on a single-page app.** That page sets its tags with JavaScript, and linkpeek doesn't run a browser. Try `presets.quality`; past that you need a headless browser.
 
+**How do I upgrade from 2.x or 3.x?** Most apps only need the new version. The [upgrade guide](https://linkpeek.js.org/guides/upgrade/) lists what changes for proxies, test mocks, internal hosts and types.
+
 **Can my coding agent learn linkpeek?** Yes, install the [agent skill](https://github.com/thegruber/linkpeek/blob/main/skills/linkpeek/SKILL.md) with `npx skills add thegruber/linkpeek --skill linkpeek`.
 
 ## Contributing

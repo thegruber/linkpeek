@@ -5,6 +5,7 @@
 		"api",
 		"security",
 		"trust",
+		"guides/upgrade",
 		"---[Plug]Use it with---",
 		"...integrations",
 		"---[BookText]Guides---",
