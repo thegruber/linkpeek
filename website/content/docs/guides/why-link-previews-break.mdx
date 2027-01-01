@@ -1,0 +1,285 @@
+---
+title: "Why previews break"
+metaTitle: "Why link previews break in the real world"
+description: "Six reasons link previews show garbled titles, missing images or \"Just a moment...\", each with a small script you can run and a fix that needs no library."
+heading: "Why link previews break in the real world"
+---
+
+Reading `og:title` and `og:image` from a page looks like a ten-line job. It works for the first ten links you try. Then someone pastes a Japanese shop, a YouTube video or an npm package, and the card shows `���i.com`, nothing at all or "Just a moment...".
+
+Here are six causes. Each script runs on Node.js 22 or newer without installing anything: save it as `test.mjs` and run `node test.mjs`. The output below each one is what it printed on Node.js 24.
+
+The scripts use short regular expressions to keep each problem visible. In production, read the tags with an HTML parser.
+
+## 1. The page isn't UTF-8 [#charset]
+
+`response.text()` [always decodes as UTF-8](https://developer.mozilla.org/en-US/docs/Web/API/Response/text), whatever the page says. Many older Japanese, Chinese and Korean sites use another encoding. On 1 January 2027, kakaku.com declared `shift_jis` in a `<meta>` tag only, and yes24.com sent `ks_c_5601-1987` (Korean) in its `Content-Type` header.
+
+```js
+const pages = [
+  ["Japanese", "text/html", "shift_jis", [0x89, 0xbf, 0x8a, 0x69]],
+  ["Chinese", "text/html", "gbk", [0xd6, 0xd0, 0xce, 0xc4]],
+  ["Korean", "text/html; charset=euc-kr", "", [0xbf, 0xb9, 0xbd, 0xba]],
+];
+
+function decodeHtml(bytes, contentType) {
+  const start = new TextDecoder("latin1").decode(bytes.subarray(0, 1024));
+  const labels = [
+    contentType.match(/charset=["']?([^"'\s;]+)/i)?.[1],
+    start.match(/<meta[^>]+charset=["']?([^"'\s/>;]+)/i)?.[1],
+    "utf-8",
+  ];
+  for (const label of labels) {
+    try {
+      if (label) return new TextDecoder(label).decode(bytes);
+    } catch {
+      // Unknown label, such as charset=bogus: try the next one.
+    }
+  }
+}
+
+const title = (html) => html.match(/<title>(.*?)<\/title>/s)?.[1];
+
+for (const [language, contentType, meta, text] of pages) {
+  const bytes = Buffer.concat([
+    Buffer.from(meta ? `<meta charset="${meta}"><title>` : "<title>"),
+    Buffer.from(text),
+    Buffer.from("</title>"),
+  ]);
+  const wrong = title(await new Response(bytes).text());
+  const right = title(decodeHtml(bytes, contentType));
+  console.log(language, "|", wrong, "|", right);
+}
+```
+
+```text
+Japanese | ���i | 価格
+Chinese | ���� | 中文
+Korean | ���� | 예스
+```
+
+**Fix:** read the bytes, look for the charset in the header, then in the first 1,024 bytes of the page, and only then decode. Browsers also let a byte order mark win over both. `TextDecoder` supports these three and many other old encodings.
+
+## 2. The title comes after hundreds of kilobytes [#late-title]
+
+A sensible fetcher doesn't download whole pages, so it stops after a fixed number of bytes. Some pages put their scripts first. On 1 January 2027, a YouTube video page requested with a Chrome user agent had its `<title>` at byte 829,502. With the user agent `Twitterbot/1.0`, it was at byte 487.
+
+```js
+const page = `<head><script>${"x".repeat(400_000)}</script><title>Real title</title></head>`;
+const title = (html) => html.match(/<title>(.*?)<\/title>/s)?.[1];
+
+async function readHead(response, maxBytes) {
+  const latin1 = new TextDecoder("latin1");
+  const chunks = [];
+  let size = 0;
+  let tail = "";
+  for await (const chunk of response.body) {
+    chunks.push(chunk);
+    size += chunk.length;
+    tail = tail.slice(-6) + latin1.decode(chunk); // </head> can be split
+    // Checked after each chunk, so the last one can go past maxBytes.
+    if (/<\/head>/i.test(tail) || size >= maxBytes) break;
+  }
+  return Buffer.concat(chunks);
+}
+
+// Sends the page in 16 kB pieces, followed by a body we never need.
+function respond() {
+  const all = Buffer.from(page + "y".repeat(2_000_000));
+  let sent = 0;
+  return new Response(
+    new ReadableStream({
+      pull(controller) {
+        if (sent >= all.length) return controller.close();
+        controller.enqueue(all.subarray(sent, (sent += 16_384)));
+      },
+    }),
+  );
+}
+
+for (const limit of [30_000, 1_000_000]) {
+  const bytes = await readHead(respond(), limit);
+  console.log(`limit ${limit}: read ${bytes.length}, title ${title(bytes.toString())}`);
+}
+```
+
+```text
+limit 30000: read 32768, title undefined
+limit 1000000: read 409600, title Real title
+```
+
+**Fix:** stop at the end of the head, not at a small fixed size, and keep a high limit as a safety net. Test your user agent too: a browser string can get you a much heavier page.
+
+If the page is yours, put `<title>` and the Open Graph tags before any inline script or style.
+
+## 3. The image URL only works on its own page [#image-url]
+
+Pages write `/cover.png`, `cover.png` or `//cdn.example.com/cover.png`. Copied into your app as they are, they point to your server or to nothing. Others list an `http:` image.
+
+```js
+const pageUrl = "https://example.com/blog/post"; // after redirects
+
+function imageUrl(value) {
+  const url = URL.canParse(value, pageUrl) ? new URL(value, pageUrl) : null;
+  return /^https?:$/.test(url?.protocol) ? url.href : null;
+}
+
+for (const value of [
+  "/cover.png",
+  "cover.png",
+  "//cdn.example.com/cover.png",
+  "http://cdn.example.com/cover.png",
+  "javascript:alert(1)",
+]) {
+  console.log(value, "->", imageUrl(value));
+}
+
+// The page offers the same image twice.
+const og = {
+  "og:image": "http://cdn.example.com/cover.png",
+  "og:image:secure_url": "https://cdn.example.com/cover.png",
+};
+const urls = [og["og:image"], og["og:image:secure_url"]].map(imageUrl);
+console.log("picked", urls.find((url) => url?.startsWith("https:")) ?? urls[0]);
+```
+
+```text
+/cover.png -> https://example.com/cover.png
+cover.png -> https://example.com/blog/cover.png
+//cdn.example.com/cover.png -> https://cdn.example.com/cover.png
+http://cdn.example.com/cover.png -> http://cdn.example.com/cover.png
+javascript:alert(1) -> null
+picked https://cdn.example.com/cover.png
+```
+
+**Fix:** resolve every URL against the final address after redirects, or against `<base href>` if the page has one. Keep only `http:` and `https:`. Prefer an `https:` image: on an `https:` page, browsers [request `http:` images over HTTPS instead](https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content), which only works if the image host supports it.
+
+## 4. The og:title is there, but blank [#blank-title]
+
+A template with an empty field often produces `<meta property="og:title" content="  ">`. The tag exists, so the usual fallback never runs.
+
+```js
+const ogTitle = "  ";
+const titleTag = "Real title";
+
+const firstText = (...values) =>
+  values.map((value) => value?.trim()).find(Boolean) ?? null;
+
+console.log("??       ", JSON.stringify(ogTitle ?? titleTag));
+console.log("||       ", JSON.stringify(ogTitle || titleTag));
+console.log("firstText", JSON.stringify(firstText(ogTitle, titleTag)));
+```
+
+```text
+??        "  "
+||        "  "
+firstText "Real title"
+```
+
+**Fix:** trim first, then decide whether a value is missing. Do the same for the description and the image.
+
+## 5. You got a bot check, not the page [#bot-check]
+
+Some sites answer servers with a challenge that only a browser can pass. It is a normal HTML page with a normal title, so a preview happily shows "Just a moment...". On 1 January 2027, `https://www.npmjs.com/package/linkpeek` did this for a plain `curl` request, with status 403.
+
+The status alone doesn't tell you. AWS WAF documents [status 202 for its challenge](https://docs.aws.amazon.com/waf/latest/developerguide/waf-captcha-and-challenge-actions.html), which counts as success.
+
+```js
+const answers = {
+  "Cloudflare check": new Response("<title>Just a moment...</title>", {
+    status: 403,
+    headers: { "cf-mitigated": "challenge" },
+  }),
+  "AWS WAF check": new Response("<title>Loading</title>", {
+    status: 202,
+    headers: { "x-amzn-waf-action": "challenge" },
+  }),
+  "Real page": new Response("<title>Just a moment...</title>"),
+};
+
+function isBotCheck({ headers }) {
+  return (
+    headers.get("cf-mitigated") === "challenge" ||
+    ["challenge", "captcha"].includes(headers.get("x-amzn-waf-action"))
+  );
+}
+
+for (const [name, response] of Object.entries(answers)) {
+  console.log(name, "| ok:", response.ok, "| bot check:", isBotCheck(response));
+}
+```
+
+```text
+Cloudflare check | ok: false | bot check: true
+AWS WAF check | ok: true | bot check: true
+Real page | ok: true | bot check: false
+```
+
+**Fix:** look at the response headers. [Cloudflare](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/) and AWS document theirs. Don't match the title, because a real page can have the same one. Then show a plain link with the hostname and don't cache the answer. Don't try to get around the check: the site has decided.
+
+## 6. Entities decoded twice, or not at all [#entities]
+
+HTML writes `&` as `&amp;`. A chain of `replace()` calls knows only a few names, and it can decode its own output a second time.
+
+```js
+// An article about the <b> tag, as written in the page source.
+const source = "Q&amp;A: what does &amp;lt;b&amp;gt; do in a caf&eacute; menu?";
+
+const chained = source
+  .replaceAll("&amp;", "&")
+  .replaceAll("&lt;", "<")
+  .replaceAll("&gt;", ">");
+
+const names = { amp: "&", lt: "<", gt: ">", quot: '"', eacute: "é" };
+const once = source.replace(
+  /&(?:#(\d+)|(\w+));/g,
+  (match, code, name) =>
+    code ? String.fromCodePoint(Number(code)) : (names[name] ?? match),
+);
+
+console.log("chained:", chained);
+console.log("once:   ", once);
+```
+
+```text
+chained: Q&A: what does <b> do in a caf&eacute; menu?
+once:    Q&A: what does &lt;b&gt; do in a café menu?
+```
+
+The first line turned text about a tag into the tag itself. If your app puts that string into a page as HTML, a stranger's title can add markup or a script to it.
+
+**Fix:** decode exactly once. HTML has more than 2,000 named entities, so let an HTML parser do it, and don't decode its result again. Then treat the title as text when you show it, never as HTML.
+
+## What none of this fixes [#limits]
+
+Some pages send an empty shell and add their tags with JavaScript. A plain request never sees those tags. You need a browser for them, or the site's own API.
+
+A preview server also fetches any address a stranger gives it, including addresses in your own network. That is a security problem of its own, called SSRF. Read up on it before you put an endpoint online, for example in [our notes](/security/).
+
+## Check your own page [#your-page]
+
+This shows what a preview fetcher finds in the first 30 kB of your page:
+
+```bash
+curl -sL -A "Twitterbot/1.0" https://example.com/ | head -c 30000 | grep -ioE '<title>[^<]*|<meta[^>]*(og:|charset)[^>]*>'
+```
+
+If your title or `og:image` is missing there, move the tags up. If `og:image` doesn't start with `https://`, write the full address.
+
+## Two real fixes to read [#real]
+
+Both pull requests are merged, and both come from the maintainer of linkpeek:
+
+- [NodeBB's link preview plugin](https://github.com/NodeBB/nodebb-plugin-link-preview/pull/45) has a before and after table for Japanese, Korean and Russian pages and a blank `og:title`.
+- [Wechaty](https://github.com/wechaty/wechaty/pull/3297) covers Chinese pages and relative image URLs, with tests.
+
+They use [linkpeek](/quick-start/), the open source TypeScript library this site documents. It handles the six cases above. If you build your own, the scripts on this page make good first tests.
+
+<Related
+	items={[
+		["Get the image from a URL", "/guides/get-og-image-from-url/"],
+		["Troubleshooting", "/guides/troubleshooting/"],
+		["Security model", "/security/"],
+		["Library comparison", "/guides/link-preview-library-comparison/"],
+	]}
+/>

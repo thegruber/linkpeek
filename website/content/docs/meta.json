@@ -12,6 +12,7 @@
 		"guides/open-graph-parser",
 		"guides/get-og-image-from-url",
 		"guides/troubleshooting",
+		"guides/why-link-previews-break",
 		"---[Scale]Compare---",
 		"benchmarks",
 		"guides/link-preview-library-comparison",
