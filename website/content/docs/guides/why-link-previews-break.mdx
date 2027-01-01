@@ -58,7 +58,7 @@ Chinese | ���� | 中文
 Korean | ���� | 예스
 ```
 
-**Fix:** read the bytes, look for the charset in the header, then in the first 1,024 bytes of the page, and only then decode. Browsers also let a byte order mark win over both. `TextDecoder` knows all the old encodings.
+**Fix:** read the bytes, look for the charset in the header, then in the first 1,024 bytes of the page, and only then decode. Browsers also let a byte order mark win over both. `TextDecoder` supports these three and many other old encodings.
 
 ## 2. The title comes after hundreds of kilobytes [#late-title]
 
@@ -77,6 +77,7 @@ async function readHead(response, maxBytes) {
     chunks.push(chunk);
     size += chunk.length;
     tail = tail.slice(-6) + latin1.decode(chunk); // </head> can be split
+    // Checked after each chunk, so the last one can go past maxBytes.
     if (/<\/head>/i.test(tail) || size >= maxBytes) break;
   }
   return Buffer.concat(chunks);
@@ -245,7 +246,7 @@ chained: Q&A: what does <b> do in a caf&eacute; menu?
 once:    Q&A: what does &lt;b&gt; do in a café menu?
 ```
 
-The first line turned text into a real `<b>` tag. With less harmless text, that is a way to inject HTML into your app.
+The first line turned text about a tag into the tag itself. If your app puts that string into a page as HTML, a stranger's title can add markup or a script to it.
 
 **Fix:** decode exactly once. HTML has more than 2,000 named entities, so let an HTML parser do it, and don't decode its result again. Then treat the title as text when you show it, never as HTML.
 
